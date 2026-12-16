@@ -56,7 +56,7 @@ html { font-size: 120% !important; }
 <script type="text/babel" data-type="module" data-presets="react-classic">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion, runTransaction, FieldPath } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const { useState, useEffect } = React;
 
@@ -64,33 +64,33 @@ const CLOUDINARY_CLOUD_NAME = 'uqitx3qc';
 const CLOUDINARY_UPLOAD_PRESET = 'gy-agenda-upload';
 
 const myFirebaseConfig = {
-apiKey: "AIzaSyBUswpTXN7GZxUcR50yuieV5hJwaYGHrzQ",
-authDomain: "gy-agenda-board.firebaseapp.com",
-projectId: "gy-agenda-board",
-storageBucket: "gy-agenda-board.firebasestorage.app",
-messagingSenderId: "636849502282",
-appId: "1:636849502282:web:b939a4a1c96a7b52098eb3"
+  apiKey: "AIzaSyBUswpTXN7GZxUcR50yuieV5hJwaYGHrzQ",
+  authDomain: "gy-agenda-board.firebaseapp.com",
+  projectId: "gy-agenda-board",
+  storageBucket: "gy-agenda-board.firebasestorage.app",
+  messagingSenderId: "636849502282",
+  appId: "1:636849502282:web:b939a4a1c96a7b52098eb3"
 };
 
 let app, auth, db;
-let appId = 'guyoung-agenda-board'; 
+let appId = 'guyoung-agenda-board';
 let isCustomFirebase = false;
 
 try {
-if (typeof myFirebaseConfig !== 'undefined' && myFirebaseConfig.apiKey) {
-app = initializeApp(myFirebaseConfig);
-auth = getAuth(app);
-db = getFirestore(app);
-isCustomFirebase = true;
-} else if (typeof __firebase_config !== 'undefined') {
-const firebaseConfig = JSON.parse(__firebase_config);
-app = initializeApp(firebaseConfig);
-auth = getAuth(app);
-db = getFirestore(app);
-appId = typeof __app_id !== 'undefined' ? __app_id : appId;
-}
+  if (typeof myFirebaseConfig !== 'undefined' && myFirebaseConfig.apiKey) {
+    app = initializeApp(myFirebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    isCustomFirebase = true;
+  } else if (typeof __firebase_config !== 'undefined') {
+    const firebaseConfig = JSON.parse(__firebase_config);
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    appId = typeof __app_id !== 'undefined' ? __app_id : appId;
+  }
 } catch (e) {
-console.error("클라우드 연동 실패. 로컬 모드로 작동합니다.", e);
+  console.error("클라우드 연동 실패. 로컬 모드로 작동합니다.", e);
 }
 
 const Calendar = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>;
@@ -110,14 +110,17 @@ const Paperclip = ({ className }) => <svg className={className} viewBox="0 0 24 
 const Download = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
 const Image = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>;
 const Send = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>;
+const BarChart2 = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>;
+const Check = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>;
+const Maximize2 = ({ className }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>;
 
 const MeetingIcon = ({ className }) => (
-<svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-<circle cx="9" cy="7" r="4"></circle>
-<path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-<path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-</svg>
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+    <circle cx="9" cy="7" r="4"></circle>
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+  </svg>
 );
 
 const RichEditor = ({ initialValue, onHTMLChange }) => {
@@ -180,1040 +183,2151 @@ const RichEditor = ({ initialValue, onHTMLChange }) => {
   );
 };
 
-function App() {
-const [user, setUser] = useState(null);
-const [isAdmin, setIsAdmin] = useState(false);
-const [showAdminModal, setShowAdminModal] = useState(false);
-const [adminPassword, setAdminPassword] = useState('');
-const [loginError, setLoginError] = useState(false);
-
-// Toast 알림 상태 관리
-const [toastMsg, setToastMsg] = useState('');
-const showToast = (msg) => {
-  setToastMsg(msg);
-  setTimeout(() => setToastMsg(''), 3000);
-};
-
-useEffect(() => {
-if (!auth) return;
-const initAuth = async () => {
-try {
-if (!isCustomFirebase && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-await signInWithCustomToken(auth, __initial_auth_token);
-} else {
-await signInAnonymously(auth);
-}
-} catch (e) {
-console.error("인증 오류:", e);
-}
-};
-initAuth();
-const unsubscribe = onAuthStateChanged(auth, setUser);
-return () => unsubscribe();
-}, []);
-
-const defaultPastNotes = [{ id: "1", content: "2월 다모임 결과 공유 (25.02.20)\n\n1. 새학년 교육과정 준비 주간 일정 확정\n- 2/24(월): 학년별 협의회 및 교실 정비\n- 2/25(화): 전 교직원 워크숍\n\n2. 예산 사용 관련 안내\n- 학급 운영비 배분 기준 합의 완료" }];
-const defaultAgendas = [
-{ id: "1", type: '토론', title: '3월 학급 자치활동 운영 예산 지원 건', description: '학년별 예산 배분 및 사용 기준, 정산 방법에 대해 논의하고자 합니다.', author: '박교사', date: new Date().toLocaleDateString('ko-KR'), createdAt: Date.now() + 1000, comments: [] },
-{ id: "2", type: '공지', title: '학생 생활지도 규정 개정 및 안전 교육', description: '쉬는 시간 스마트폰 사용 규정 및 등하교 교통안전 지도 방안에 대한 의견 수렴이 필요합니다.', author: '최부장', date: new Date().toLocaleDateString('ko-KR'), createdAt: Date.now(), comments: [] }
-];
-const defaultSchedule = { title: '3월 구영초 교직원 다모임', date: '2026-03-26T15:00', location: '우다다책숲 도서관', note: '' };
-
-const [pastNotes, setPastNotes] = useState(db ? [] : defaultPastNotes);
-const [showPastNotesModal, setShowPastNotesModal] = useState(false);
-const [isEditingPastNotes, setIsEditingPastNotes] = useState(false);
-const [editPastNotesForm, setEditPastNotesForm] = useState([]);
-const [expandedNoteId, setExpandedNoteId] = useState(null);
-
-// 안건 상태
-const [agendas, setAgendas] = useState(db ? [] : defaultAgendas);
-const [newAgenda, setNewAgenda] = useState({ type: '', title: '', description: '', author: '' });
-const [editingAgendaId, setEditingAgendaId] = useState(null);
-const [editAgendaForm, setEditAgendaForm] = useState({ type: '', title: '', description: '', author: '' });
-
-// 💬 각 안건별 댓글 입력값을 관리하는 상태
-const [newComments, setNewComments] = useState({});
-
-// 첨부파일 상태
-const [selectedFiles, setSelectedFiles] = useState([]); 
-const [isUploading, setIsUploading] = useState(false);  
-const [uploadProgress, setUploadProgress] = useState(0); 
-const [pendingFiles, setPendingFiles] = useState([]);
-const [showPrivacyWarning, setShowPrivacyWarning] = useState(false);
-const [pendingTarget, setPendingTarget] = useState('new');
-const [pendingNoteId, setPendingNoteId] = useState(null);
-
-const [showAgendaFilePicker, setShowAgendaFilePicker] = useState(false); 
-const [agendaFilePickerNoteId, setAgendaFilePickerNoteId] = useState(null); 
-
-const [schedule, setSchedule] = useState(db ? {} : defaultSchedule);
-const [isEditingSchedule, setIsEditingSchedule] = useState(false);
-const [editScheduleForm, setEditScheduleForm] = useState(schedule);
-
-useEffect(() => {
-if (!user || !db) return;
-
-const agendasRef = collection(db, 'artifacts', appId, 'public', 'data', 'agendas');
-const unsubAgendas = onSnapshot(agendasRef, (snapshot) => {
-const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-data.sort((a, b) => b.createdAt - a.createdAt); 
-setAgendas(data);
-}, (err) => console.error("안건 연동 에러:", err));
-
-const scheduleRef = collection(db, 'artifacts', appId, 'public', 'data', 'schedule');
-const unsubSchedule = onSnapshot(scheduleRef, (snapshot) => {
-const docSnap = snapshot.docs.find(d => d.id === 'current');
-if (docSnap && docSnap.exists()) {
-setSchedule(docSnap.data());
-} else {
-setSchedule(defaultSchedule); 
-}
-}, (err) => console.error("일정 연동 에러:", err));
-
-const notesRef = collection(db, 'artifacts', appId, 'public', 'data', 'pastNotes');
-const unsubNotes = onSnapshot(notesRef, (snapshot) => {
-const docSnap = snapshot.docs.find(d => d.id === 'all');
-if (docSnap && docSnap.exists() && docSnap.data().notes) {
-setPastNotes(docSnap.data().notes);
-} else {
-setPastNotes(defaultPastNotes); 
-}
-}, (err) => console.error("회의록 연동 에러:", err));
-
-return () => { unsubAgendas(); unsubSchedule(); unsubNotes(); };
-}, [user]);
-
-const formatDateTime = (dateStr) => {
-if (!dateStr) return '';
-const d = new Date(dateStr);
-if (isNaN(d.getTime())) return dateStr;
-const year = d.getFullYear(), month = d.getMonth() + 1, day = d.getDate();
-const week = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
-let hours = d.getHours();
-const minutes = String(d.getMinutes()).padStart(2, '0');
-const ampm = hours >= 12 ? '오후' : '오전';
-hours = hours % 12;
-hours = hours ? hours : 12; 
-return `${year}년 ${month}월 ${day}일 (${week}) ${ampm} ${hours}:${minutes}`;
-};
-
-const getDDay = (dateStr) => {
-if (!dateStr) return null;
-const targetDate = new Date(dateStr);
-if (isNaN(targetDate.getTime())) return null;
-const today = new Date();
-targetDate.setHours(0, 0, 0, 0); today.setHours(0, 0, 0, 0); 
-const diff = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
-if (diff === 0) return 'D-Day';
-if (diff > 0) return `D-${diff}`;
-return `D+${Math.abs(diff)}`;
-};
-const dDayString = getDDay(schedule.date);
-
-const [currentTime, setCurrentTime] = useState(new Date());
-useEffect(() => {
-const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-return () => clearInterval(timer);
-}, []);
-const isRegistrationOpen = schedule.date && currentTime < new Date(schedule.date);
-
-const handleAdminLoginSubmit = (e) => {
-e.preventDefault();
-if (adminPassword === '3500') { 
-setIsAdmin(true); setShowAdminModal(false); setAdminPassword(''); setLoginError(false);
-showToast('관리자 모드로 전환되었습니다.');
-} else {
-setLoginError(true);
-}
-};
-
-const handleOpenPastNotes = () => {
-const formState = pastNotes.map(n => {
-  if (n.title !== undefined) return { ...n }; 
-  const lines = n.content.trim().split('\n');
+// 기본 4개 선택지를 가진 설문 문항 생성 헬퍼
+const createEmptyQuestion = (num = 1) => {
+  const baseId = `${Date.now()}_${num}_${Math.random().toString(36).slice(2, 6)}`;
   return {
-    id: n.id,
-    title: lines[0] || '',
-    content: lines.slice(1).join('<br/>').trim(),
-    isHtml: true
+    id: `q_${baseId}`,
+    question: '',
+    allowMultiple: false,
+    minSelections: 1,
+    options: [
+      { id: `opt_${baseId}_1`, text: '' },
+      { id: `opt_${baseId}_2`, text: '' },
+      { id: `opt_${baseId}_3`, text: '' },
+      { id: `opt_${baseId}_4`, text: '' }
+    ]
   };
-});
-setEditPastNotesForm(formState);
-setIsEditingPastNotes(false);
-setShowPastNotesModal(true);
-if (pastNotes.length > 0) setExpandedNoteId(pastNotes[0].id);
 };
 
-const handleAddPastNote = () => setEditPastNotesForm([{ id: Date.now().toString(), title: '', content: '', isHtml: true }, ...editPastNotesForm]);
-const handleEditPastNoteChange = (id, field, newValue) => setEditPastNotesForm(editPastNotesForm.map(n => n.id === id ? { ...n, [field]: newValue } : n));
-const handleDeletePastNote = (id) => setEditPastNotesForm(editPastNotesForm.filter(n => n.id !== id));
+// 설문 응답 집계 헬퍼
+const getSurveyStats = (survey) => {
+  const responsesObj = survey?.responses || {};
+  const validEntries = Object.entries(responsesObj).filter(([, val]) => val && val.answers);
+  const participantCount = validEntries.length;
 
-const handleLoadCurrentAgendas = () => {
-const dateObj = new Date(schedule.date);
-const dateStr = !isNaN(dateObj.getTime()) 
-? `${dateObj.getFullYear().toString().slice(2)}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${String(dateObj.getDate()).padStart(2, '0')}`
-: '';
+  const questionStats = (survey?.questions || []).map(q => {
+    const counts = {};
+    (q.options || []).forEach(opt => { counts[opt.id] = 0; });
 
-let draftTitle = `${schedule.title} 결과 공유 (${dateStr})`;
-let draftContent = `<span style="color: #3b82f6;"><strong>[논의 안건]</strong></span><br/><br/>`;
-agendas.forEach((a, i) => {
-  draftContent += `<strong>${i + 1}. [${a.type || '토론'}] ${a.title}</strong> (제안: ${a.author})<br/>`;
-  if (a.description) draftContent += `<span style="color: #64748b;">  - 제안 내용: ${a.description}</span><br/>`;
-  draftContent += `  - <strong>논의 결과:</strong> <br/><br/>`;
-});
+    validEntries.forEach(([, resp]) => {
+      const selectedIds = resp.answers[q.id] || [];
+      selectedIds.forEach(optId => {
+        if (counts[optId] !== undefined) {
+          counts[optId] += 1;
+        }
+      });
+    });
 
-setEditPastNotesForm([{ id: Date.now().toString(), title: draftTitle, content: draftContent, isHtml: true }, ...editPastNotesForm]);
-showToast('초안이 생성되었습니다.');
-};
+    const totalSelections = Object.values(counts).reduce((a, b) => a + b, 0);
+    const maxCount = Math.max(0, ...Object.values(counts));
 
-const handleSavePastNotes = async () => {
-const validNotes = editPastNotesForm.filter(n => (n.title && n.title.trim() !== '') || (n.content && n.content.trim() !== ''));
-if (db) {
-await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pastNotes', 'all'), { notes: validNotes });
-} else {
-setPastNotes(validNotes);
-}
-setIsEditingPastNotes(false);
-showToast('회의록이 성공적으로 저장되었습니다.');
-};
-
-const handleEditScheduleClick = () => { setEditScheduleForm(schedule); setIsEditingSchedule(true); };
-const handleCancelScheduleClick = () => setIsEditingSchedule(false);
-
-const handleSaveScheduleClick = async () => {
-if (db) {
-await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'schedule', 'current'), editScheduleForm);
-} else {
-setSchedule(editScheduleForm);
-}
-setIsEditingSchedule(false);
-showToast('일정이 저장되었습니다.');
-};
-
-const uploadFileToCloudinary = async (file) => {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-  formData.append('folder', 'gy-agenda-board');
-
-  const isImage = file.type.startsWith('image/');
-  const resourceType = isImage ? 'image' : 'raw';
-
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
-    { method: 'POST', body: formData }
-  );
-  if (!res.ok) throw new Error(`업로드 실패: ${file.name}`);
-  const data = await res.json();
-  return { name: file.name, url: data.secure_url, type: file.type, size: file.size, isImage };
-};
-
-const handleFileSelect = (e) => {
-  const files = Array.from(e.target.files);
-  const validFiles = files.filter(f => {
-    if (f.size > 10 * 1024 * 1024) {
-      showToast(`"${f.name}" 파일은 10MB를 초과할 수 없습니다.`);
-      return false;
-    }
-    return true;
+    return {
+      ...q,
+      counts,
+      totalSelections,
+      maxCount
+    };
   });
-  if (validFiles.length === 0) { e.target.value = ''; return; }
-  setPendingFiles(validFiles);
-  setPendingTarget('new'); 
-  setShowPrivacyWarning(true);
-  e.target.value = '';
+
+  return { participantCount, questionStats };
 };
 
-const handlePrivacyConfirmSafe = async () => {
-  if (pendingTarget === 'new') {
-    setSelectedFiles(prev => [...prev, ...pendingFiles]);
-    setPendingFiles([]);
-    setShowPrivacyWarning(false);
-  } else if (pendingTarget === 'edit') {
-    setPendingFiles([]);
-    setShowPrivacyWarning(false);
-    setIsUploading(true);
-    try {
-      const uploaded = [];
-      for (let i = 0; i < pendingFiles.length; i++) {
-        const result = await uploadFileToCloudinary(pendingFiles[i]);
-        uploaded.push(result);
-        setUploadProgress(Math.round(((i + 1) / pendingFiles.length) * 100));
+function App() {
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(!auth);
+  const [dbError, setDbError] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [loginError, setLoginError] = useState(false);
+
+  // Toast 알림 상태 관리
+  const [toastMsg, setToastMsg] = useState('');
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3000);
+  };
+
+  useEffect(() => {
+    if (!auth) {
+      setAuthChecked(true);
+      return;
+    }
+    const initAuth = async () => {
+      try {
+        if (!isCustomFirebase && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (e) {
+        console.warn("클라우드 인증 불가(미리보기 또는 네트워크 제한), 로컬 모드로 동작합니다:", e);
+        setAuthChecked(true);
       }
-      setEditAgendaForm(prev => ({
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthChecked(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // 실제 Firestore 동기화 가능 여부 (인증 성공 및 권한 정상 시 활성화)
+  const canUseDb = Boolean(db && user && !dbError);
+
+  const defaultPastNotes = [{ id: "1", content: "2월 다모임 결과 공유 (25.02.20)\n\n1. 새학년 교육과정 준비 주간 일정 확정\n- 2/24(월): 학년별 협의회 및 교실 정비\n- 2/25(화): 전 교직원 워크숍\n\n2. 예산 사용 관련 안내\n- 학급 운영비 배분 기준 합의 완료" }];
+  const defaultAgendas = [
+    { id: "1", type: '토론', title: '3월 학급 자치활동 운영 예산 지원 건', description: '학년별 예산 배분 및 사용 기준, 정산 방법에 대해 논의하고자 합니다.', author: '박교사', date: new Date().toLocaleDateString('ko-KR'), createdAt: Date.now() + 1000, comments: [] },
+    { id: "2", type: '공지', title: '학생 생활지도 규정 개정 및 안전 교육', description: '쉬는 시간 스마트폰 사용 규정 및 등하교 교통안전 지도 방안에 대한 의견 수렴이 필요합니다.', author: '최부장', date: new Date().toLocaleDateString('ko-KR'), createdAt: Date.now(), comments: [] }
+  ];
+  const defaultSchedule = { title: '3월 구영초 교직원 다모임', date: '2026-03-26T15:00', location: '우다다책숲 도서관', note: '' };
+
+  const [pastNotes, setPastNotes] = useState(defaultPastNotes);
+  const [showPastNotesModal, setShowPastNotesModal] = useState(false);
+  const [isEditingPastNotes, setIsEditingPastNotes] = useState(false);
+  const [editPastNotesForm, setEditPastNotesForm] = useState([]);
+  const [expandedNoteId, setExpandedNoteId] = useState(null);
+
+  // 안건 상태
+  const [agendas, setAgendas] = useState(defaultAgendas);
+  const [newAgenda, setNewAgenda] = useState({ type: '', title: '', description: '', author: '' });
+  const [editingAgendaId, setEditingAgendaId] = useState(null);
+  const [editAgendaForm, setEditAgendaForm] = useState({ type: '', title: '', description: '', author: '' });
+
+  // 다중 문항 익명 설문조사 생성 상태 (새 안건 등록 창)
+  const [showSurveyBuilder, setShowSurveyBuilder] = useState(false);
+  const [surveyForm, setSurveyForm] = useState({
+    subtitle: '',
+    questions: [createEmptyQuestion(1)]
+  });
+
+  // 안건별 설문 참여/결과 UI 상태
+  const [surveyViewModes, setSurveyViewModes] = useState({});
+  const [surveyDraftAnswers, setSurveyDraftAnswers] = useState({});
+  const [submittingSurveys, setSubmittingSurveys] = useState({});
+  const [expandedSurveyAgendaId, setExpandedSurveyAgendaId] = useState(null);
+
+  // 각 안건별 댓글 입력값 및 전송 잠금 상태
+  const [newComments, setNewComments] = useState({});
+  const [submittingComments, setSubmittingComments] = useState({});
+
+  // 첨부파일 상태
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [showPrivacyWarning, setShowPrivacyWarning] = useState(false);
+  const [pendingTarget, setPendingTarget] = useState('new');
+  const [pendingNoteId, setPendingNoteId] = useState(null);
+
+  const [showAgendaFilePicker, setShowAgendaFilePicker] = useState(false);
+  const [agendaFilePickerNoteId, setAgendaFilePickerNoteId] = useState(null);
+
+  const [schedule, setSchedule] = useState(defaultSchedule);
+  const [isEditingSchedule, setIsEditingSchedule] = useState(false);
+  const [editScheduleForm, setEditScheduleForm] = useState(schedule);
+
+  useEffect(() => {
+    if (!canUseDb) return;
+
+    const agendasRef = collection(db, 'artifacts', appId, 'public', 'data', 'agendas');
+    const unsubAgendas = onSnapshot(agendasRef, (snapshot) => {
+      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      data.sort((a, b) => b.createdAt - a.createdAt);
+      setAgendas(data);
+    }, (err) => {
+      console.warn("안건 연동 제한(로컬 모드 전환):", err);
+      setDbError(true);
+    });
+
+    const scheduleRef = collection(db, 'artifacts', appId, 'public', 'data', 'schedule');
+    const unsubSchedule = onSnapshot(scheduleRef, (snapshot) => {
+      const docSnap = snapshot.docs.find(d => d.id === 'current');
+      if (docSnap && docSnap.exists()) {
+        setSchedule(docSnap.data());
+      } else {
+        setSchedule(defaultSchedule);
+      }
+    }, (err) => {
+      console.warn("일정 연동 제한(로컬 모드 전환):", err);
+      setDbError(true);
+    });
+
+    const notesRef = collection(db, 'artifacts', appId, 'public', 'data', 'pastNotes');
+    const unsubNotes = onSnapshot(notesRef, (snapshot) => {
+      const docSnap = snapshot.docs.find(d => d.id === 'all');
+      if (docSnap && docSnap.exists() && docSnap.data().notes) {
+        setPastNotes(docSnap.data().notes);
+      } else {
+        setPastNotes(defaultPastNotes);
+      }
+    }, (err) => {
+      console.warn("회의록 연동 제한(로컬 모드 전환):", err);
+      setDbError(true);
+    });
+
+    return () => { unsubAgendas(); unsubSchedule(); unsubNotes(); };
+  }, [canUseDb]);
+
+  const formatDateTime = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const year = d.getFullYear(), month = d.getMonth() + 1, day = d.getDate();
+    const week = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+    let hours = d.getHours();
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    const ampm = hours >= 12 ? '오후' : '오전';
+    hours = hours % 12;
+    hours = hours ? hours : 12;
+    return `${year}년 ${month}월 ${day}일 (${week}) ${ampm} ${hours}:${minutes}`;
+  };
+
+  const getDDay = (dateStr) => {
+    if (!dateStr) return null;
+    const targetDate = new Date(dateStr);
+    if (isNaN(targetDate.getTime())) return null;
+    const today = new Date();
+    targetDate.setHours(0, 0, 0, 0); today.setHours(0, 0, 0, 0);
+    const diff = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
+    if (diff === 0) return 'D-Day';
+    if (diff > 0) return `D-${diff}`;
+    return `D+${Math.abs(diff)}`;
+  };
+  const dDayString = getDDay(schedule.date);
+
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const isRegistrationOpen = schedule.date && currentTime < new Date(schedule.date);
+
+  // 익명 참여자 고유 식별자 반환 (1인 1응답 중복 방지 및 수정용)
+  const getAnonVoterUid = () => {
+    if (user && user.uid) return user.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+    try {
+      let localUid = localStorage.getItem('gy_anon_voter_uid');
+      if (!localUid) {
+        localUid = 'anon_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+        localStorage.setItem('gy_anon_voter_uid', localUid);
+      }
+      return localUid;
+    } catch (e) {
+      return 'anon_session_user';
+    }
+  };
+
+  const handleAdminLoginSubmit = (e) => {
+    e.preventDefault();
+    if (adminPassword === '3500') {
+      setIsAdmin(true); setShowAdminModal(false); setAdminPassword(''); setLoginError(false);
+      showToast('관리자 모드로 전환되었습니다.');
+    } else {
+      setLoginError(true);
+    }
+  };
+
+  const handleOpenPastNotes = () => {
+    const formState = pastNotes.map(n => {
+      if (n.title !== undefined) return { ...n };
+      const lines = n.content.trim().split('\n');
+      return {
+        id: n.id,
+        title: lines[0] || '',
+        content: lines.slice(1).join('<br/>').trim(),
+        isHtml: true
+      };
+    });
+    setEditPastNotesForm(formState);
+    setIsEditingPastNotes(false);
+    setShowPastNotesModal(true);
+    if (pastNotes.length > 0) setExpandedNoteId(pastNotes[0].id);
+  };
+
+  const handleAddPastNote = () => setEditPastNotesForm([{ id: Date.now().toString(), title: '', content: '', isHtml: true }, ...editPastNotesForm]);
+  const handleEditPastNoteChange = (id, field, newValue) => setEditPastNotesForm(editPastNotesForm.map(n => n.id === id ? { ...n, [field]: newValue } : n));
+  const handleDeletePastNote = (id) => setEditPastNotesForm(editPastNotesForm.filter(n => n.id !== id));
+
+  const handleLoadCurrentAgendas = () => {
+    const dateObj = new Date(schedule.date);
+    const dateStr = !isNaN(dateObj.getTime())
+      ? `${dateObj.getFullYear().toString().slice(2)}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${String(dateObj.getDate()).padStart(2, '0')}`
+      : '';
+
+    let draftTitle = `${schedule.title} 결과 공유 (${dateStr})`;
+    let draftContent = `<span style="color: #3b82f6;"><strong>[논의 안건]</strong></span><br/><br/>`;
+    agendas.forEach((a, i) => {
+      draftContent += `<strong>${i + 1}. [${a.type || '토론'}] ${a.title}</strong> (제안: ${a.author})<br/>`;
+      if (a.description) draftContent += `<span style="color: #64748b;">  - 제안 내용: ${a.description}</span><br/>`;
+      if (a.survey && a.survey.questions && a.survey.questions.length > 0) {
+        const { participantCount, questionStats } = getSurveyStats(a.survey);
+        draftContent += `<span style="color: #4f46e5;">  - 익명 설문 결과 (총 ${participantCount}명 참여):</span><br/>`;
+        questionStats.forEach((qs, qIdx) => {
+          const optSummary = qs.options.map(opt => {
+            const cnt = qs.counts[opt.id] || 0;
+            const pct = participantCount > 0 ? Math.round((cnt / participantCount) * 100) : 0;
+            return `${opt.text}(${cnt}명/${pct}%)`;
+          }).join(', ');
+          draftContent += `<span style="color: #475569;">    · Q${qIdx + 1}. ${qs.question}: ${optSummary}</span><br/>`;
+        });
+      }
+      draftContent += `  - <strong>논의 결과:</strong> <br/><br/>`;
+    });
+
+    setEditPastNotesForm([{ id: Date.now().toString(), title: draftTitle, content: draftContent, isHtml: true }, ...editPastNotesForm]);
+    showToast('초안이 생성되었습니다.');
+  };
+
+  const handleSavePastNotes = async () => {
+    const validNotes = editPastNotesForm.filter(n => (n.title && n.title.trim() !== '') || (n.content && n.content.trim() !== ''));
+    try {
+      if (canUseDb) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pastNotes', 'all'), { notes: validNotes });
+      } else {
+        setPastNotes(validNotes);
+      }
+      setIsEditingPastNotes(false);
+      showToast('회의록이 성공적으로 저장되었습니다.');
+    } catch (err) {
+      showToast('회의록 저장 중 오류가 발생했습니다: ' + err.message);
+    }
+  };
+
+  const handleEditScheduleClick = () => { setEditScheduleForm(schedule); setIsEditingSchedule(true); };
+  const handleCancelScheduleClick = () => setIsEditingSchedule(false);
+
+  const handleSaveScheduleClick = async () => {
+    try {
+      if (canUseDb) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'schedule', 'current'), editScheduleForm);
+      } else {
+        setSchedule(editScheduleForm);
+      }
+      setIsEditingSchedule(false);
+      showToast('일정이 저장되었습니다.');
+    } catch (err) {
+      showToast('일정 저장 중 오류가 발생했습니다: ' + err.message);
+    }
+  };
+
+  const uploadFileToCloudinary = async (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('folder', 'gy-agenda-board');
+
+    const isImage = file.type.startsWith('image/');
+    const resourceType = isImage ? 'image' : 'raw';
+
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
+      { method: 'POST', body: formData }
+    );
+    if (!res.ok) throw new Error(`업로드 실패: ${file.name}`);
+    const data = await res.json();
+    return { name: file.name, url: data.secure_url, type: file.type, size: file.size, isImage };
+  };
+
+  const handleFileSelect = (e) => {
+    const files = Array.from(e.target.files);
+    const validFiles = files.filter(f => {
+      if (f.size > 10 * 1024 * 1024) {
+        showToast(`"${f.name}" 파일은 10MB를 초과할 수 없습니다.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) { e.target.value = ''; return; }
+    setPendingFiles(validFiles);
+    setPendingTarget('new');
+    setShowPrivacyWarning(true);
+    e.target.value = '';
+  };
+
+  const handlePrivacyConfirmSafe = async () => {
+    if (pendingTarget === 'new') {
+      setSelectedFiles(prev => [...prev, ...pendingFiles]);
+      setPendingFiles([]);
+      setShowPrivacyWarning(false);
+    } else if (pendingTarget === 'edit') {
+      const filesToUpload = [...pendingFiles];
+      setPendingFiles([]);
+      setShowPrivacyWarning(false);
+      setIsUploading(true);
+      try {
+        const uploaded = [];
+        for (let i = 0; i < filesToUpload.length; i++) {
+          const result = await uploadFileToCloudinary(filesToUpload[i]);
+          uploaded.push(result);
+          setUploadProgress(Math.round(((i + 1) / filesToUpload.length) * 100));
+        }
+        setEditAgendaForm(prev => ({
+          ...prev,
+          attachments: [...(prev.attachments || []), ...uploaded]
+        }));
+      } catch (err) {
+        showToast('파일 업로드 오류: ' + err.message);
+      } finally {
+        setIsUploading(false);
+        setUploadProgress(0);
+      }
+    } else if (pendingTarget === 'note') {
+      const targetNoteId = pendingNoteId;
+      const filesToUpload = [...pendingFiles];
+      setPendingFiles([]);
+      setShowPrivacyWarning(false);
+      setIsUploading(true);
+      try {
+        const uploaded = [];
+        for (let i = 0; i < filesToUpload.length; i++) {
+          const result = await uploadFileToCloudinary(filesToUpload[i]);
+          uploaded.push(result);
+          setUploadProgress(Math.round(((i + 1) / filesToUpload.length) * 100));
+        }
+        setEditPastNotesForm(prev => prev.map(n =>
+          n.id === targetNoteId ? { ...n, attachments: [...(n.attachments || []), ...uploaded] } : n
+        ));
+      } catch (err) {
+        showToast('파일 업로드 오류: ' + err.message);
+      } finally {
+        setIsUploading(false);
+        setUploadProgress(0);
+      }
+    }
+  };
+
+  const handlePrivacyConfirmBlock = () => {
+    setPendingFiles([]);
+    setShowPrivacyWarning(false);
+  };
+
+  const handleLinkAgendaFile = (file, noteId) => {
+    setEditPastNotesForm(prev => prev.map(n => {
+      if (n.id !== noteId) return n;
+      const alreadyLinked = (n.attachments || []).some(a => a.url === file.url);
+      if (alreadyLinked) {
+        showToast(`"${file.name}"은 이미 연결되어 있습니다.`);
+        return n;
+      }
+      showToast(`"${file.name}" 연결 완료`);
+      return { ...n, attachments: [...(n.attachments || []), { ...file }] };
+    }));
+  };
+
+  const handleRemoveFile = (index) => setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+
+  // 설문조사 빌더 문항/선택지 조작 함수
+  const handleAddSurveyQuestion = (count = 1) => {
+    setSurveyForm(prev => {
+      const startNum = prev.questions.length + 1;
+      const added = Array.from({ length: count }, (_, idx) => createEmptyQuestion(startNum + idx));
+      return {
         ...prev,
-        attachments: [...(prev.attachments || []), ...uploaded]
-      }));
-    } catch(err) {
-      showToast('파일 업로드 오류: ' + err.message);
-    } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
+        questions: [...prev.questions, ...added]
+      };
+    });
+  };
+
+  const handleRemoveSurveyQuestion = (qId) => {
+    if (surveyForm.questions.length <= 1) {
+      showToast('설문 문항은 최소 1개 이상 필요합니다.');
+      return;
     }
-  } else if (pendingTarget === 'note') {
-    const targetNoteId = pendingNoteId;
-    setPendingFiles([]);
-    setShowPrivacyWarning(false);
-    setIsUploading(true);
-    try {
-      const uploaded = [];
-      for (let i = 0; i < pendingFiles.length; i++) {
-        const result = await uploadFileToCloudinary(pendingFiles[i]);
-        uploaded.push(result);
-        setUploadProgress(Math.round(((i + 1) / pendingFiles.length) * 100));
+    setSurveyForm(prev => ({
+      ...prev,
+      questions: prev.questions.filter(q => q.id !== qId)
+    }));
+  };
+
+  const handleQuestionFieldChange = (qId, field, value) => {
+    setSurveyForm(prev => ({
+      ...prev,
+      questions: prev.questions.map(q => {
+        if (q.id !== qId) return q;
+        const nextQ = { ...q, [field]: value };
+        if (field === 'allowMultiple' && value && (!nextQ.minSelections || nextQ.minSelections < 1)) {
+          nextQ.minSelections = 1;
+        }
+        return nextQ;
+      })
+    }));
+  };
+
+  const handleQuestionOptionChange = (qId, optId, value) => {
+    setSurveyForm(prev => ({
+      ...prev,
+      questions: prev.questions.map(q => {
+        if (q.id !== qId) return q;
+        return {
+          ...q,
+          options: q.options.map(opt => opt.id === optId ? { ...opt, text: value } : opt)
+        };
+      })
+    }));
+  };
+
+  const handleAddQuestionOption = (qId) => {
+    setSurveyForm(prev => ({
+      ...prev,
+      questions: prev.questions.map(q => {
+        if (q.id !== qId) return q;
+        if (q.options.length >= 12) {
+          showToast('선택지는 문항당 최대 12개까지 추가할 수 있습니다.');
+          return q;
+        }
+        const nextIdx = q.options.length + 1;
+        const newOpt = { id: `opt_${Date.now()}_${nextIdx}_${Math.random().toString(36).slice(2, 5)}`, text: '' };
+        return { ...q, options: [...q.options, newOpt] };
+      })
+    }));
+  };
+
+  const handleRemoveQuestionOption = (qId, optId) => {
+    setSurveyForm(prev => ({
+      ...prev,
+      questions: prev.questions.map(q => {
+        if (q.id !== qId) return q;
+        if (q.options.length <= 2) {
+          showToast('선택지는 최소 2개 이상 필요합니다.');
+          return q;
+        }
+        const nextOpts = q.options.filter(opt => opt.id !== optId);
+        const nextMin = Math.min(q.minSelections || 1, nextOpts.length);
+        return { ...q, options: nextOpts, minSelections: nextMin };
+      })
+    }));
+  };
+
+  // 새 안건 등록
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!newAgenda.type) {
+      showToast('안건 유형(공지/토론/연수/설문조사)을 선택해주세요.');
+      return;
+    }
+    if (!newAgenda.title.trim() || !newAgenda.author.trim()) {
+      showToast('등록자와 안건 제목을 입력해주세요.');
+      return;
+    }
+
+    let surveyPayload = null;
+    if (showSurveyBuilder) {
+      const cleanedQuestions = [];
+      for (let i = 0; i < surveyForm.questions.length; i++) {
+        const q = surveyForm.questions[i];
+        if (!q.question.trim()) {
+          showToast(`설문 ${i + 1}번 문항의 질문을 입력해주세요.`);
+          return;
+        }
+        const validOptions = q.options
+          .map(o => ({ id: o.id, text: o.text.trim() }))
+          .filter(o => o.text !== '');
+
+        if (validOptions.length < 2) {
+          showToast(`설문 ${i + 1}번 문항의 선택지를 2개 이상 입력해주세요.`);
+          return;
+        }
+
+        const requiredMin = q.allowMultiple ? (Number(q.minSelections) || 1) : 1;
+        if (q.allowMultiple && validOptions.length < requiredMin) {
+          showToast(`설문 ${i + 1}번 문항은 최소 ${requiredMin}개 이상 선택해야 하므로 선택지를 ${requiredMin}개 이상 입력해주세요.`);
+          return;
+        }
+
+        cleanedQuestions.push({
+          id: q.id,
+          question: q.question.trim(),
+          allowMultiple: Boolean(q.allowMultiple),
+          minSelections: q.allowMultiple ? Math.min(requiredMin, validOptions.length) : 1,
+          options: validOptions
+        });
       }
-      setEditPastNotesForm(prev => prev.map(n =>
-        n.id === targetNoteId ? { ...n, attachments: [...(n.attachments || []), ...uploaded] } : n
-      ));
-    } catch(err) {
-      showToast('파일 업로드 오류: ' + err.message);
+
+      surveyPayload = {
+        subtitle: surveyForm.subtitle.trim(),
+        isClosed: false,
+        questions: cleanedQuestions,
+        responses: {}
+      };
+    }
+
+    setIsUploading(true);
+    setUploadProgress(0);
+
+    try {
+      const attachments = [];
+      if (selectedFiles.length > 0) {
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const result = await uploadFileToCloudinary(selectedFiles[i]);
+          attachments.push(result);
+          setUploadProgress(Math.round(((i + 1) / selectedFiles.length) * 100));
+        }
+      }
+
+      const newId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const agendaItem = {
+        id: newId,
+        type: newAgenda.type,
+        title: newAgenda.title.trim(),
+        description: newAgenda.description,
+        author: newAgenda.author.trim(),
+        date: new Date().toLocaleDateString('ko-KR'),
+        createdAt: Date.now(),
+        attachments,
+        comments: [],
+        ...(surveyPayload ? { survey: surveyPayload } : {})
+      };
+
+      if (canUseDb) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', newId), agendaItem);
+      } else {
+        setAgendas(prev => [agendaItem, ...prev]);
+      }
+      setNewAgenda({ type: '', title: '', description: '', author: '' });
+      setSelectedFiles([]);
+      setShowSurveyBuilder(false);
+      setSurveyForm({ subtitle: '', questions: [createEmptyQuestion(1)] });
+      showToast('새로운 안건이 등록되었습니다.');
+    } catch (err) {
+      showToast('등록 중 오류 발생: ' + err.message);
     } finally {
       setIsUploading(false);
       setUploadProgress(0);
     }
-  }
-};
-
-const handlePrivacyConfirmBlock = () => {
-  setPendingFiles([]);
-  setShowPrivacyWarning(false);
-};
-
-const handleLinkAgendaFile = (file, noteId) => {
-  setEditPastNotesForm(prev => prev.map(n => {
-    if (n.id !== noteId) return n;
-    const alreadyLinked = (n.attachments || []).some(a => a.url === file.url);
-    if (alreadyLinked) {
-      showToast(`"${file.name}"은 이미 연결되어 있습니다.`);
-      return n;
-    }
-    showToast(`"${file.name}" 연결 완료`);
-    return { ...n, attachments: [...(n.attachments || []), { ...file }] };
-  }));
-};
-
-const handleRemoveFile = (index) => setSelectedFiles(prev => prev.filter((_, i) => i !== index));
-
-const handleSubmit = async (e) => {
-e.preventDefault();
-
-if (!newAgenda.type) {
-  showToast('안건 유형(공지/토론/연수)을 선택해주세요.');
-  return;
-}
-if (!newAgenda.title.trim() || !newAgenda.author.trim()) {
-  showToast('등록자와 안건 제목을 입력해주세요.');
-  return;
-}
-
-setIsUploading(true);
-setUploadProgress(0);
-
-try {
-  const attachments = [];
-  if (selectedFiles.length > 0) {
-    for (let i = 0; i < selectedFiles.length; i++) {
-      const result = await uploadFileToCloudinary(selectedFiles[i]);
-      attachments.push(result);
-      setUploadProgress(Math.round(((i + 1) / selectedFiles.length) * 100));
-    }
-  }
-
-  const newId = Date.now().toString();
-  const agendaItem = {
-    id: newId,
-    type: newAgenda.type, // 선택된 타입 저장 (공지/토론/연수)
-    title: newAgenda.title,
-    description: newAgenda.description,
-    author: newAgenda.author,
-    date: new Date().toLocaleDateString('ko-KR'),
-    createdAt: Date.now(),
-    attachments,
-    comments: [] // 댓글 초기 배열
   };
 
-  if (db) {
-    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', newId), agendaItem);
-  } else {
-    setAgendas([agendaItem, ...agendas]);
-  }
-  setNewAgenda({ type: '', title: '', description: '', author: '' });
-  setSelectedFiles([]);
-  showToast('새로운 안건이 등록되었습니다.');
-} catch (err) {
-  showToast('등록 중 오류 발생: ' + err.message);
-} finally {
-  setIsUploading(false);
-  setUploadProgress(0);
-}
-};
+  // 설문 선택지 클릭 핸들러 (제출 전 임시 선택 상태 관리)
+  const handleSelectSurveyOption = (agenda, question, optionId) => {
+    if (agenda.survey?.isClosed) return;
+    const voterUid = getAnonVoterUid();
+    const existingAnswers = agenda.survey?.responses?.[voterUid]?.answers || {};
+    const currentDraft = surveyDraftAnswers[agenda.id] !== undefined
+      ? surveyDraftAnswers[agenda.id]
+      : JSON.parse(JSON.stringify(existingAnswers));
+    const currentSelected = currentDraft[question.id] || [];
 
-const handleEditAgendaClick = (agenda) => { 
-  setEditingAgendaId(agenda.id); 
-  setEditAgendaForm({ type: '토론', ...agenda }); // 기존 안건에 type이 없으면 '토론'을 기본으로
-};
-const handleCancelAgendaEdit = () => setEditingAgendaId(null);
-
-const handleSaveAgendaEdit = async () => {
-if (!editAgendaForm.title.trim() || !editAgendaForm.author.trim()) return;
-const formToSave = { 
-  ...editAgendaForm, 
-  type: editAgendaForm.type || '토론',
-  attachments: editAgendaForm.attachments || [],
-  comments: editAgendaForm.comments || [] 
-};
-if (db) {
-await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', editingAgendaId.toString()), formToSave);
-} else {
-setAgendas(agendas.map(a => a.id === editingAgendaId ? formToSave : a));
-}
-setEditingAgendaId(null);
-showToast('안건 수정이 완료되었습니다.');
-};
-
-const handleDeleteAgenda = async (id) => {
-if (db) {
-await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', id.toString()));
-} else {
-setAgendas(agendas.filter(a => a.id !== id));
-}
-showToast('안건이 삭제되었습니다.');
-};
-
-// 💬 댓글 입력값 관리
-const handleCommentChange = (agendaId, field, value) => {
-  setNewComments(prev => ({
-    ...prev,
-    [agendaId]: {
-      ...prev[agendaId],
-      [field]: value
+    let nextSelected;
+    if (question.allowMultiple) {
+      if (currentSelected.includes(optionId)) {
+        nextSelected = currentSelected.filter(id => id !== optionId);
+      } else {
+        nextSelected = [...currentSelected, optionId];
+      }
+    } else {
+      nextSelected = currentSelected.includes(optionId) ? [] : [optionId];
     }
-  }));
-};
 
-// 💬 댓글 등록 처리
-const handleAddComment = async (agendaId) => {
-  const commentData = newComments[agendaId];
-  if (!commentData || !commentData.author?.trim() || !commentData.text?.trim()) {
-    showToast('작성자와 댓글 내용을 모두 입력해주세요.');
-    return;
-  }
-
-  const newComment = {
-    id: Date.now().toString(),
-    author: commentData.author.trim(),
-    text: commentData.text.trim(),
-    createdAt: Date.now()
+    setSurveyDraftAnswers(prev => ({
+      ...prev,
+      [agenda.id]: {
+        ...currentDraft,
+        [question.id]: nextSelected
+      }
+    }));
   };
 
-  const agenda = agendas.find(a => a.id === agendaId);
-  const updatedComments = [...(agenda.comments || []), newComment];
+  // 익명 설문 최종 제출 핸들러 (50명 동시 제출 시에도 각 응답자 키만 독립 갱신)
+  const handleSubmitSurvey = async (agenda) => {
+    if (!agenda.survey || agenda.survey.isClosed) {
+      showToast('마감된 설문조사입니다.');
+      return;
+    }
+    if (!authChecked) {
+      showToast('연결 준비 중입니다. 잠시 후 다시 눌러주세요.');
+      return;
+    }
+    if (submittingSurveys[agenda.id]) return;
 
-  if (db) {
-    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agendaId.toString()), {
-      ...agenda,
-      comments: updatedComments
-    });
-  } else {
-    setAgendas(agendas.map(a => a.id === agendaId ? { ...a, comments: updatedComments } : a));
-  }
+    const voterUid = getAnonVoterUid();
+    const existingAnswers = agenda.survey.responses?.[voterUid]?.answers || {};
+    const finalAnswers = surveyDraftAnswers[agenda.id] !== undefined ? surveyDraftAnswers[agenda.id] : existingAnswers;
 
-  // 입력창 초기화
-  setNewComments(prev => ({ ...prev, [agendaId]: { author: '', text: '' } }));
-  showToast('댓글이 등록되었습니다.');
-};
+    // 모든 문항 응답 여부 및 최소 선택 개수(n개 이상) 확인
+    for (let i = 0; i < agenda.survey.questions.length; i++) {
+      const q = agenda.survey.questions[i];
+      const chosen = finalAnswers[q.id] || [];
+      const requiredMin = q.allowMultiple ? (Number(q.minSelections) || 1) : 1;
 
-// 💬 댓글 삭제 처리
-const handleDeleteComment = async (agendaId, commentId) => {
-  const agenda = agendas.find(a => a.id === agendaId);
-  const updatedComments = (agenda.comments || []).filter(c => c.id !== commentId);
+      if (chosen.length < requiredMin) {
+        if (requiredMin > 1) {
+          showToast(`${i + 1}번 문항은 최소 ${requiredMin}개 이상 선택해주세요. (현재 ${chosen.length}개 선택)`);
+        } else {
+          showToast(`${i + 1}번 문항의 답변을 선택해주세요.`);
+        }
+        return;
+      }
+    }
 
-  if (db) {
-    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agendaId.toString()), {
-      ...agenda,
-      comments: updatedComments
-    });
-  } else {
-    setAgendas(agendas.map(a => a.id === agendaId ? { ...a, comments: updatedComments } : a));
-  }
-  showToast('댓글이 삭제되었습니다.');
-};
+    const responseRecord = {
+      answers: finalAnswers,
+      updatedAt: Date.now()
+    };
 
+    setSubmittingSurveys(prev => ({ ...prev, [agenda.id]: true }));
+    try {
+      if (canUseDb) {
+        const agendaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agenda.id.toString());
+        await updateDoc(agendaDocRef, new FieldPath('survey', 'responses', voterUid), responseRecord);
+      } else {
+        setAgendas(prev => prev.map(a => {
+          if (a.id !== agenda.id) return a;
+          return {
+            ...a,
+            survey: {
+              ...a.survey,
+              responses: {
+                ...(a.survey.responses || {}),
+                [voterUid]: responseRecord
+              }
+            }
+          };
+        }));
+      }
 
-return (
-<div className="min-h-screen w-full flex flex-col justify-center items-center sm:py-6 lg:py-8 font-sans relative">
+      setSurveyViewModes(prev => ({ ...prev, [agenda.id]: 'result' }));
+      showToast('익명 설문 응답이 제출되었습니다.');
+    } catch (err) {
+      showToast('설문 제출 중 오류가 발생했습니다: ' + err.message);
+    } finally {
+      setSubmittingSurveys(prev => ({ ...prev, [agenda.id]: false }));
+    }
+  };
 
-{/* ✨ Toast Alert (알림창) */}
-{toastMsg && (
-  <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-5 py-2.5 rounded-full shadow-2xl z-[100] text-xs sm:text-sm font-medium animate-fade-in-up whitespace-nowrap flex items-center gap-2">
-    <span className="w-2 h-2 rounded-full bg-green-400"></span>
-    {toastMsg}
-  </div>
-)}
+  // 관리자용 설문 마감/재개 토글
+  const handleToggleSurveyClosed = async (agenda) => {
+    if (!agenda.survey) return;
+    const nextClosed = !agenda.survey.isClosed;
 
-{/* 📎 안건 첨부파일 → 회의록 연결 팝업 */}
-{showAgendaFilePicker && (
-<div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-[80] p-4">
-  <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl border border-slate-100 flex flex-col max-h-[75vh]">
-    <div className="flex justify-between items-center mb-3 flex-shrink-0">
-      <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-        <Paperclip className="w-4 h-4 text-indigo-500" />
-        안건 첨부파일 불러오기
-      </h3>
-      <button onClick={() => setShowAgendaFilePicker(false)} className="text-slate-400 hover:text-slate-600">
-        <XIcon className="w-4 h-4" />
-      </button>
-    </div>
-    <p className="text-[10px] text-slate-400 mb-3 flex-shrink-0 leading-relaxed">
-      선택한 파일은 재업로드 없이 URL만 연결됩니다.<br/>Cloudinary 저장 용량이 추가로 소비되지 않습니다. ✅
-    </p>
+    try {
+      if (canUseDb) {
+        const agendaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agenda.id.toString());
+        await updateDoc(agendaDocRef, {
+          'survey.isClosed': nextClosed
+        });
+      } else {
+        setAgendas(prev => prev.map(a => a.id === agenda.id ? {
+          ...a,
+          survey: { ...a.survey, isClosed: nextClosed }
+        } : a));
+      }
+      showToast(nextClosed ? '설문이 마감되었습니다.' : '설문이 다시 열렸습니다.');
+    } catch (err) {
+      showToast('상태 변경 실패: ' + err.message);
+    }
+  };
 
-    <div className="flex-1 overflow-y-auto flex flex-col gap-2">
-      {agendas.filter(a => a.attachments && a.attachments.length > 0).length === 0 ? (
-        <p className="text-center text-slate-400 py-8 text-xs">첨부파일이 있는 안건이 없습니다.</p>
-      ) : (
-        agendas.filter(a => a.attachments && a.attachments.length > 0).map(agenda => (
-          <div key={agenda.id} className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-100">
-              <p className="text-[10px] font-bold text-slate-600 truncate">[{agenda.type || '토론'}] {agenda.title}</p>
-              <p className="text-[10px] text-slate-400">{agenda.author}</p>
-            </div>
-            <div className="flex flex-col divide-y divide-slate-50">
-              {agenda.attachments.map((file, idx) => (
-                <div key={idx} className="flex items-center gap-2 px-3 py-2 hover:bg-indigo-50 transition-colors">
-                  {file.isImage ? <Image className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />}
-                  <span className="text-[10px] text-slate-700 flex-1 truncate">{file.name}</span>
-                  <button onClick={() => handleLinkAgendaFile(file, agendaFilePickerNoteId)} className="flex-shrink-0 px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold rounded transition-colors">
-                    연결
+  const handleEditAgendaClick = (agenda) => {
+    setEditingAgendaId(agenda.id);
+    setEditAgendaForm({ type: '토론', ...agenda });
+  };
+  const handleCancelAgendaEdit = () => setEditingAgendaId(null);
+
+  const handleSaveAgendaEdit = async () => {
+    if (!editAgendaForm.title.trim() || !editAgendaForm.author.trim()) {
+      showToast('등록자와 안건 제목을 입력해주세요.');
+      return;
+    }
+
+    let cleanedSurvey = editAgendaForm.survey || null;
+    if (cleanedSurvey && cleanedSurvey.questions) {
+      const nextQuestions = [];
+      for (let i = 0; i < cleanedSurvey.questions.length; i++) {
+        const q = cleanedSurvey.questions[i];
+        if (!q.question.trim()) {
+          showToast(`설문 ${i + 1}번 문항의 질문을 입력해주세요.`);
+          return;
+        }
+        const validOpts = (q.options || [])
+          .map(o => ({ id: o.id, text: o.text.trim() }))
+          .filter(o => o.text !== '');
+        if (validOpts.length < 2) {
+          showToast(`설문 ${i + 1}번 문항의 선택지를 2개 이상 입력해주세요.`);
+          return;
+        }
+        const minSel = q.allowMultiple ? Math.min(Number(q.minSelections) || 1, validOpts.length) : 1;
+        nextQuestions.push({
+          ...q,
+          question: q.question.trim(),
+          minSelections: minSel,
+          options: validOpts
+        });
+      }
+      cleanedSurvey = {
+        ...cleanedSurvey,
+        questions: nextQuestions
+      };
+    }
+
+    const updatePayload = {
+      type: editAgendaForm.type || '토론',
+      title: editAgendaForm.title.trim(),
+      description: editAgendaForm.description || '',
+      author: editAgendaForm.author.trim(),
+      attachments: editAgendaForm.attachments || [],
+      survey: cleanedSurvey
+    };
+
+    try {
+      if (canUseDb) {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', editingAgendaId.toString()), updatePayload);
+      } else {
+        setAgendas(prev => prev.map(a => a.id === editingAgendaId ? { ...a, ...updatePayload } : a));
+      }
+      setEditingAgendaId(null);
+      showToast('안건 수정이 완료되었습니다.');
+    } catch (err) {
+      showToast('안건 수정 중 오류가 발생했습니다: ' + err.message);
+    }
+  };
+
+  const handleDeleteAgenda = async (id) => {
+    try {
+      if (canUseDb) {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', id.toString()));
+      } else {
+        setAgendas(prev => prev.filter(a => a.id !== id));
+      }
+      showToast('안건이 삭제되었습니다.');
+    } catch (err) {
+      showToast('안건 삭제 중 오류가 발생했습니다: ' + err.message);
+    }
+  };
+
+  // 댓글 입력값 관리
+  const handleCommentChange = (agendaId, field, value) => {
+    setNewComments(prev => ({
+      ...prev,
+      [agendaId]: {
+        ...prev[agendaId],
+        [field]: value
+      }
+    }));
+  };
+
+  // 댓글 등록 처리 (50명 동시 댓글 작성 시 덮어쓰기 방지를 위해 arrayUnion 사용)
+  const handleAddComment = async (agendaId) => {
+    const commentData = newComments[agendaId];
+    if (!commentData || !commentData.author?.trim() || !commentData.text?.trim()) {
+      showToast('작성자와 댓글 내용을 모두 입력해주세요.');
+      return;
+    }
+    if (submittingComments[agendaId]) return;
+
+    const newComment = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      author: commentData.author.trim(),
+      text: commentData.text.trim(),
+      createdAt: Date.now()
+    };
+
+    setSubmittingComments(prev => ({ ...prev, [agendaId]: true }));
+    try {
+      if (canUseDb) {
+        const agendaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agendaId.toString());
+        await updateDoc(agendaDocRef, {
+          comments: arrayUnion(newComment)
+        });
+      } else {
+        setAgendas(prev => prev.map(a => a.id === agendaId ? { ...a, comments: [...(a.comments || []), newComment] } : a));
+      }
+
+      setNewComments(prev => ({ ...prev, [agendaId]: { author: '', text: '' } }));
+      showToast('댓글이 등록되었습니다.');
+    } catch (err) {
+      showToast('댓글 등록 중 오류가 발생했습니다: ' + err.message);
+    } finally {
+      setSubmittingComments(prev => ({ ...prev, [agendaId]: false }));
+    }
+  };
+
+  // 댓글 삭제 처리 (트랜잭션으로 동시성 보장)
+  const handleDeleteComment = async (agendaId, commentId) => {
+    try {
+      if (canUseDb) {
+        const agendaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'agendas', agendaId.toString());
+        await runTransaction(db, async (transaction) => {
+          const snap = await transaction.get(agendaDocRef);
+          if (!snap.exists()) return;
+          const currentComments = snap.data().comments || [];
+          const nextComments = currentComments.filter(c => c.id !== commentId);
+          transaction.update(agendaDocRef, { comments: nextComments });
+        });
+      } else {
+        setAgendas(prev => prev.map(a => {
+          if (a.id !== agendaId) return a;
+          return { ...a, comments: (a.comments || []).filter(c => c.id !== commentId) };
+        }));
+      }
+      showToast('댓글이 삭제되었습니다.');
+    } catch (err) {
+      showToast('댓글 삭제 중 오류가 발생했습니다: ' + err.message);
+    }
+  };
+
+  const currentVoterUid = getAnonVoterUid();
+  const expandedSurveyAgenda = expandedSurveyAgendaId
+    ? agendas.find(a => a.id === expandedSurveyAgendaId && a.survey)
+    : null;
+
+  return (
+    <div className="min-h-screen w-full flex flex-col justify-center items-center sm:py-6 lg:py-8 font-sans relative">
+
+      {/* Toast Alert (알림창) */}
+      {toastMsg && (
+        <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-5 py-2.5 rounded-full shadow-2xl z-[100] text-xs sm:text-sm font-medium animate-fade-in-up whitespace-nowrap flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-green-400"></span>
+          {toastMsg}
+        </div>
+      )}
+
+      {/* 설문 결과 한눈에 보기 대시보드 모달 */}
+      {expandedSurveyAgenda && (() => {
+        const { participantCount, questionStats } = getSurveyStats(expandedSurveyAgenda.survey);
+        return (
+          <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm flex justify-center items-center z-[75] p-3 sm:p-6">
+            <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex justify-between items-start gap-3 flex-shrink-0">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] sm:text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full">
+                      익명 설문 결과 한눈에 보기
+                    </span>
+                    <span className="text-[10px] sm:text-xs font-bold bg-emerald-400/25 text-emerald-100 px-2 py-0.5 rounded-full">
+                      총 {participantCount}명 참여 · {questionStats.length}개 문항
+                    </span>
+                    {expandedSurveyAgenda.survey.isClosed && (
+                      <span className="text-[10px] sm:text-xs font-bold bg-red-500/80 px-2 py-0.5 rounded-full">마감됨</span>
+                    )}
+                  </div>
+                  <h3 className="text-base sm:text-lg font-bold mt-1.5 leading-snug">{expandedSurveyAgenda.title}</h3>
+                  {expandedSurveyAgenda.survey.subtitle && (
+                    <p className="text-xs text-indigo-100 mt-0.5">{expandedSurveyAgenda.survey.subtitle}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => setExpandedSurveyAgendaId(null)}
+                  className="p-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-white transition-colors flex-shrink-0"
+                  title="닫기"
+                >
+                  <XIcon className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-50 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {questionStats.map((qs, qIdx) => (
+                  <div key={qs.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                        <span className="text-indigo-600 mr-1">Q{qIdx + 1}.</span>
+                        {qs.question}
+                      </h4>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium flex-shrink-0">
+                        {qs.allowMultiple
+                          ? (qs.minSelections > 1 ? `복수(${qs.minSelections}개 이상)` : '복수선택')
+                          : '단일선택'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      {qs.options.map((opt, oIdx) => {
+                        const count = qs.counts[opt.id] || 0;
+                        const percent = participantCount > 0 ? Math.round((count / participantCount) * 100) : 0;
+                        const isTop = qs.maxCount > 0 && count === qs.maxCount;
+
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`relative overflow-hidden rounded-lg border px-2.5 py-2 ${
+                              isTop ? 'border-indigo-300 bg-indigo-50/30' : 'border-slate-100 bg-slate-50/60'
+                            }`}
+                          >
+                            <div
+                              className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                                isTop ? 'bg-indigo-100/90' : 'bg-slate-200/60'
+                              }`}
+                              style={{ width: `${percent}%` }}
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                              <span className={`text-[11px] sm:text-xs truncate ${isTop ? 'font-bold text-indigo-900' : 'text-slate-700'}`}>
+                                {oIdx + 1}. {opt.text}
+                              </span>
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                {isTop && (
+                                  <span className="text-[9px] font-extrabold px-1.5 py-0.2 bg-indigo-600 text-white rounded">
+                                    최다
+                                  </span>
+                                )}
+                                <span className={`text-[11px] font-bold ${isTop ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                  {count}명
+                                </span>
+                                <span className="text-[10px] text-slate-400 w-9 text-right">
+                                  ({percent}%)
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="px-5 py-3 bg-white border-t border-slate-200 flex justify-between items-center flex-shrink-0">
+                <span className="text-[10px] sm:text-xs text-slate-400">
+                  * 모든 응답은 익명으로 집계됩니다.
+                </span>
+                <div className="flex items-center gap-2">
+                  {isAdmin && (
+                    <button
+                      onClick={() => handleToggleSurveyClosed(expandedSurveyAgenda)}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors"
+                    >
+                      {expandedSurveyAgenda.survey.isClosed ? '설문 재개' : '설문 마감'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setExpandedSurveyAgendaId(null)}
+                    className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors"
+                  >
+                    닫기
                   </button>
                 </div>
-              ))}
+              </div>
             </div>
           </div>
-        ))
-      )}
-    </div>
+        );
+      })()}
 
-    <button onClick={() => setShowAgendaFilePicker(false)} className="mt-3 flex-shrink-0 w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-xl transition-colors">
-      닫기
-    </button>
-  </div>
-</div>
-)}
-
-{/* 🔒 개인정보 포함 파일 업로드 경고 모달 */}
-{showPrivacyWarning && (
-<div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-[70] p-4">
-  <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-slate-100">
-    <div className="flex items-center gap-2 mb-4">
-      <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-        <Lock className="w-5 h-5 text-red-500" />
-      </div>
-      <h3 className="text-base font-bold text-slate-800">개인정보 포함 파일 확인</h3>
-    </div>
-    <p className="text-sm text-slate-600 mb-3 leading-relaxed">첨부하려는 파일에 아래 항목이 포함되어 있나요?</p>
-    <ul className="text-sm text-slate-700 bg-red-50 border border-red-100 rounded-xl p-3.5 mb-5 flex flex-col gap-1.5">
-      <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>학생 개인정보가 담긴 문서</li>
-      <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>교직원 인사 관련 자료</li>
-      <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>성적, 생활기록부 관련 자료</li>
-      <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>학부모 연락처 등 개인정보</li>
-    </ul>
-    <div className="flex gap-2">
-      <button onClick={handlePrivacyConfirmBlock} disabled={isUploading} className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white font-bold rounded-xl transition-colors text-sm">
-        예, 포함되어 있어요
-      </button>
-      <button onClick={handlePrivacyConfirmSafe} disabled={isUploading} className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl transition-colors text-sm">
-        {isUploading ? '업로드 중...' : '아니요, 없어요'}
-      </button>
-    </div>
-    <p className="text-[10px] text-slate-400 text-center mt-3 leading-relaxed">"예"를 선택하면 업로드가 차단됩니다.<br/>개인정보 파일이 필요한 경우 출력물로 배포해주세요.</p>
-  </div>
-</div>
-)}
-
-{/* 관리자 로그인 모달 창 */}
-{showAdminModal && (
-<div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-center z-[60] p-4">
-<div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-slate-100 transform transition-all">
-<div className="flex justify-between items-center mb-4">
-<h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><Lock className="w-5 h-5 text-indigo-500" /> 관리자 로그인</h3>
-<button onClick={() => { setShowAdminModal(false); setLoginError(false); setAdminPassword(''); }} className="text-slate-400 hover:text-slate-600">
-<XIcon className="w-5 h-5" />
-</button>
-</div>
-<p className="text-sm text-slate-500 mb-4">일정 수정 및 전체 안건 관리를 위해<br/>비밀번호를 입력해주세요.</p>
-<form onSubmit={handleAdminLoginSubmit}>
-<input type="password" placeholder="비밀번호 입력 (열려라 참깨)" className={`w-full px-3 py-2.5 text-sm sm:text-base border rounded-lg focus:outline-none focus:ring-2 mb-2 transition-colors ${loginError ? 'border-red-300 focus:ring-red-200' : 'border-slate-300 focus:ring-indigo-200'}`} value={adminPassword} onChange={(e) => { setAdminPassword(e.target.value); setLoginError(false); }} autoFocus />
-{loginError && <p className="text-red-500 text-[10px] sm:text-xs mb-2 pl-1">비밀번호가 일치하지 않습니다.</p>}
-<button type="submit" className="w-full mt-3 bg-indigo-600 text-white font-medium py-2.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">확인</button>
-</form>
-</div>
-</div>
-)}
-
-{}
-{showPastNotesModal && (
-<div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-<div className="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-2xl shadow-2xl border border-slate-100 flex flex-col max-h-[85vh]">
-<div className="flex justify-between items-center mb-4 flex-shrink-0">
-<h3 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2"><FileText className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />지난 다모임내용</h3>
-<button onClick={() => setShowPastNotesModal(false)} className="text-slate-400 hover:text-slate-600 p-1"><XIcon className="w-5 h-5 sm:w-6 sm:h-6" /></button>
-</div>
-
-<div className="flex-1 overflow-y-auto mb-4 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200 shadow-inner">
-{isEditingPastNotes ? (
-<div className="flex flex-col gap-3">
-{/* 🌟 회의록 생성 버튼을 목록 상단으로 완전히 이동 완료 🌟 */}
-<div className="flex gap-2 mb-2 border-b border-slate-200 pb-4">
-<button onClick={handleAddPastNote} className="flex-1 py-2.5 border border-indigo-200 text-indigo-600 rounded-md hover:bg-indigo-50 transition-colors flex items-center justify-center gap-1.5 font-bold text-sm sm:text-base bg-white shadow-sm">
-<PlusCircle className="w-4 h-4" />빈 회의록 추가
-</button>
-{!isRegistrationOpen && agendas.length > 0 && (
-<button onClick={handleLoadCurrentAgendas} className="flex-1 py-2.5 border border-purple-200 text-purple-600 rounded-md hover:bg-purple-50 transition-colors flex items-center justify-center gap-1.5 font-bold text-sm sm:text-base bg-white shadow-sm">
-<List className="w-4 h-4" />이번 회의록 초안 만들기
-</button>
-)}
-</div>
-{editPastNotesForm.map((note) => (
-  <div key={note.id} className="relative group bg-white rounded-md border border-indigo-200 overflow-hidden shadow-sm flex flex-col">
-    <div className="flex items-center">
-      <input className="w-full p-3 pr-10 font-bold text-slate-800 text-sm sm:text-base focus:outline-none bg-transparent" value={note.title || ''} onChange={(e) => handleEditPastNoteChange(note.id, 'title', e.target.value)} placeholder="회의록 제목을 입력하세요." />
-      <button onClick={() => handleDeletePastNote(note.id)} className="absolute top-2 right-2 p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors z-10" title="이 회의록 삭제"><Trash2 className="w-4 h-4" /></button>
-    </div>
-    <RichEditor initialValue={note.content} onHTMLChange={(html) => handleEditPastNoteChange(note.id, 'content', html)} />
-    <div className="px-3 pb-3 pt-1 border-t border-slate-100 flex flex-col gap-1.5">
-      <p className="text-[10px] text-slate-400 font-medium flex items-center gap-1"><Paperclip className="w-3 h-3" />첨부파일</p>
-      {(note.attachments || []).length > 0 && (
-        <div className="flex flex-col gap-1">
-          {(note.attachments || []).map((file, idx) => (
-            <div key={idx} className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2 py-1">
-              {file.isImage ? <Image className="w-3 h-3 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />}
-              <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-indigo-600 hover:underline flex-1 truncate">{file.name}</a>
-              <button type="button" onClick={() => handleEditPastNoteChange(note.id, 'attachments', (note.attachments || []).filter((_, i) => i !== idx))} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0" title="첨부파일 삭제"><XIcon className="w-3 h-3" /></button>
+      {/* 안건 첨부파일 → 회의록 연결 팝업 */}
+      {showAgendaFilePicker && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-[80] p-4">
+          <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl border border-slate-100 flex flex-col max-h-[75vh]">
+            <div className="flex justify-between items-center mb-3 flex-shrink-0">
+              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                <Paperclip className="w-4 h-4 text-indigo-500" />
+                안건 첨부파일 불러오기
+              </h3>
+              <button onClick={() => setShowAgendaFilePicker(false)} className="text-slate-400 hover:text-slate-600">
+                <XIcon className="w-4 h-4" />
+              </button>
             </div>
-          ))}
-        </div>
-      )}
-      <div className="flex gap-1.5 flex-wrap">
-      <label className="flex items-center gap-1.5 px-2 py-1 border border-dashed border-indigo-200 rounded cursor-pointer hover:bg-indigo-50 transition-colors text-indigo-400 hover:text-indigo-600 w-fit">
-        <PlusCircle className="w-3 h-3" /><span className="text-[10px]">파일 추가</span>
-        <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden"
-          onChange={(e) => {
-            const files = Array.from(e.target.files).filter(f => {
-              if (f.size > 10 * 1024 * 1024) { showToast(`"${f.name}"은 10MB 초과입니다.`); return false; }
-              return true;
-            });
-            if (files.length > 0) { setPendingFiles(files); setPendingTarget('note'); setPendingNoteId(note.id); setShowPrivacyWarning(true); }
-            e.target.value = '';
-          }}
-        />
-      </label>
-        <button type="button" onClick={() => { setAgendaFilePickerNoteId(note.id); setShowAgendaFilePicker(true); }} className="flex items-center gap-1.5 px-2 py-1 border border-dashed border-purple-200 rounded cursor-pointer hover:bg-purple-50 transition-colors text-purple-400 hover:text-purple-600">
-          <Paperclip className="w-3 h-3" /><span className="text-[10px]">안건 파일 불러오기</span>
-        </button>
-      </div>
-    </div>
-  </div>
-))}
-</div>
-) : (
-<div className="flex flex-col gap-2.5">
-{pastNotes.length === 0 ? (
-<p className="text-center text-slate-400 py-10 text-sm sm:text-base">등록된 지난 다모임 내용이 없습니다.</p>
-) : (
-pastNotes.map(note => {
-  let displayTitle = note.title;
-  let displayBody = note.content;
-  let useHtml = note.isHtml;
-  if (displayTitle === undefined) {
-    const lines = note.content.trim().split('\n');
-    displayTitle = lines[0] || '(제목 없음)';
-    displayBody = lines.slice(1).join('\n').trim();
-    useHtml = false;
-  }
-  const isExpanded = expandedNoteId === note.id;
+            <p className="text-[10px] text-slate-400 mb-3 flex-shrink-0 leading-relaxed">
+              선택한 파일은 재업로드 없이 URL만 연결됩니다.<br/>Cloudinary 저장 용량이 추가로 소비되지 않습니다.
+            </p>
 
-return (
-<div key={note.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-<button onClick={() => setExpandedNoteId(isExpanded ? null : note.id)} className="w-full text-left px-4 py-3.5 hover:bg-slate-50 flex justify-between items-center transition-colors focus:outline-none">
-  <span className="font-bold text-slate-800 text-sm sm:text-base truncate pr-4">{displayTitle}</span>
-  <ChevronDown className={`w-5 h-5 text-slate-400 flex-shrink-0 transform transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-</button>
-{isExpanded && displayBody && (
-  <div className="px-4 py-3.5 border-t border-slate-100 text-sm sm:text-base text-slate-600 bg-slate-50/50">
-    {useHtml ? <div dangerouslySetInnerHTML={{ __html: displayBody }} className="leading-relaxed" /> : <div className="whitespace-pre-wrap leading-relaxed">{displayBody}</div>}
-  </div>
-)}
-{isExpanded && note.attachments && note.attachments.length > 0 && (
-  <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/30 flex flex-col gap-1.5">
-    <p className="text-[10px] text-slate-400 font-medium flex items-center gap-1"><Paperclip className="w-3 h-3" />첨부파일</p>
-    {note.attachments.map((file, idx) => (
-      file.isImage ? (
-        <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="block group">
-          <div className="relative rounded-md overflow-hidden border border-slate-200 bg-slate-100" style={{maxHeight:'100px'}}>
-            <img src={file.url} alt={file.name} className="w-full object-cover" style={{maxHeight:'100px'}} />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center"><Download className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" /></div>
-          </div>
-          <p className="text-[10px] text-slate-400 mt-0.5 truncate">{file.name}</p>
-        </a>
-      ) : (
-        <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-2 py-1.5 bg-white border border-slate-200 rounded-md hover:bg-indigo-50 hover:border-indigo-200 transition-colors group">
-          <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />
-          <span className="text-xs text-slate-600 group-hover:text-indigo-700 flex-1 truncate">{file.name}</span>
-          <Download className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 flex-shrink-0" />
-        </a>
-      )
-    ))}
-  </div>
-)}
-</div>
-);
-})
-)}
-</div>
-)}
-</div>
+            <div className="flex-1 overflow-y-auto flex flex-col gap-2">
+              {agendas.filter(a => a.attachments && a.attachments.length > 0).length === 0 ? (
+                <p className="text-center text-slate-400 py-8 text-xs">첨부파일이 있는 안건이 없습니다.</p>
+              ) : (
+                agendas.filter(a => a.attachments && a.attachments.length > 0).map(agenda => (
+                  <div key={agenda.id} className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-100">
+                      <p className="text-[10px] font-bold text-slate-600 truncate">[{agenda.type || '토론'}] {agenda.title}</p>
+                      <p className="text-[10px] text-slate-400">{agenda.author}</p>
+                    </div>
+                    <div className="flex flex-col divide-y divide-slate-50">
+                      {agenda.attachments.map((file, idx) => (
+                        <div key={idx} className="flex items-center gap-2 px-3 py-2 hover:bg-indigo-50 transition-colors">
+                          {file.isImage ? <Image className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />}
+                          <span className="text-[10px] text-slate-700 flex-1 truncate">{file.name}</span>
+                          <button onClick={() => handleLinkAgendaFile(file, agendaFilePickerNoteId)} className="flex-shrink-0 px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold rounded transition-colors">
+                            연결
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
 
-{isAdmin && (
-<div className="flex justify-end gap-2 flex-shrink-0 pt-2 border-t border-slate-100">
-{isEditingPastNotes ? (
-<>
-<button onClick={() => setIsEditingPastNotes(false)} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition-colors text-xs sm:text-sm font-medium">취소</button>
-<button onClick={handleSavePastNotes} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs sm:text-sm font-medium"><Save className="w-4 h-4"/>내용 저장</button>
-</>
-) : (
-<button onClick={() => setIsEditingPastNotes(true)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition-colors text-xs sm:text-sm font-medium"><Edit2 className="w-4 h-4"/>관리자 수정</button>
-)}
-</div>
-)}
-</div>
-</div>
-)}
-
-<div className="w-full max-w-5xl h-[100dvh] sm:h-[90vh] flex flex-col bg-slate-50 text-slate-800 sm:rounded-3xl shadow-2xl overflow-hidden border-0 sm:border border-slate-300 transition-all duration-300">
-
-<header className="bg-white shadow-sm px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0 z-10 border-b border-slate-100">
-<div className="flex items-center justify-between">
-<div className="flex items-center gap-2 sm:gap-3">
-<MeetingIcon className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-500 flex-shrink-0" />
-<div className="flex flex-col">
-<h1 className="text-lg sm:text-xl font-bold text-indigo-700 leading-tight">구영초 교직원다모임</h1>
-<p className="text-[10px] sm:text-xs text-slate-500 font-medium mt-0.5 tracking-wide">우리 학교의 내일을 함께 그리는 공간</p>
-</div>
-</div>
-<div className="flex flex-col items-end gap-1.5 sm:gap-2">
-<div className="text-[10px] sm:text-xs text-slate-400 bg-slate-100 px-2 sm:px-2.5 py-1 rounded-full whitespace-nowrap">
-협업 보드 {isAdmin && <span className="ml-1 text-indigo-500 font-bold">(관리자)</span>}
-</div>
-<button onClick={handleOpenPastNotes} className="flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-indigo-100 shadow-sm" title="지난 다모임 결과 팝업 보기">
-<FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> 지난 다모임
-</button>
-</div>
-</div>
-</header>
-
-<main className="flex-1 lg:overflow-hidden overflow-y-auto p-4 sm:p-6 flex flex-col lg:flex-row gap-4 sm:gap-6">
-<div className="w-full lg:flex-1 flex flex-col gap-4 sm:gap-5 lg:overflow-y-auto lg:pr-2 pb-2">
-
-<section className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl sm:rounded-2xl shadow-md p-3.5 sm:p-4 text-white flex-shrink-0 relative group">
-{isEditingSchedule && isAdmin ? (
-<div className="flex flex-col gap-2">
-<div className="flex items-center justify-between border-b border-indigo-400 pb-2 mb-1">
-<h2 className="text-base font-bold flex items-center gap-1.5"><Calendar className="w-4 h-4" />일정 수정</h2>
-<div className="flex gap-1.5">
-<button onClick={handleCancelScheduleClick} className="p-1.5 bg-white/20 hover:bg-white/30 rounded-md transition-colors"><XIcon className="w-4 h-4 text-white" /></button>
-<button onClick={handleSaveScheduleClick} className="flex items-center gap-1 px-3 py-1.5 bg-white text-indigo-600 font-bold rounded-md hover:bg-indigo-50 transition-colors text-xs sm:text-sm"><Save className="w-3.5 h-3.5" />저장</button>
-</div>
-</div>
-<div className="flex flex-col gap-3">
-<div>
-<label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">일시</label>
-<input type="datetime-local" value={editScheduleForm.date} onChange={(e) => setEditScheduleForm({...editScheduleForm, date: e.target.value})} className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-</div>
-<div>
-<label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">장소</label>
-<input type="text" value={editScheduleForm.location} onChange={(e) => setEditScheduleForm({...editScheduleForm, location: e.target.value})} className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-</div>
-<div>
-<label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">참고사항</label>
-<input type="text" value={editScheduleForm.note} onChange={(e) => setEditScheduleForm({...editScheduleForm, note: e.target.value})} placeholder="예: 개인 텀블러 지참" className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-</div>
-</div>
-</div>
-) : (
-<div className="flex flex-col gap-2">
-<div className="flex justify-between items-start">
-<div className="flex items-center gap-2.5">
-<div className="bg-white/20 p-2 sm:p-2.5 rounded-full flex-shrink-0"><Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-white" /></div>
-<h2 className="text-xs sm:text-sm font-medium text-indigo-100 uppercase tracking-wider">다음 다모임 일정</h2>
-</div>
-{isAdmin && (
-<div className="flex items-center justify-end mt-2 sm:mt-0">
-<button onClick={handleEditScheduleClick} className="opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-[10px] sm:text-xs bg-white/20 hover:bg-white/30 px-2 py-1.5 rounded text-white cursor-pointer"><Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />수정</button>
-</div>
-)}
-</div>
-<div>
-<div className="flex flex-col gap-1 mt-1">
-<div className="flex items-start sm:items-center gap-1.5 text-base sm:text-lg font-bold">
-<Clock className="w-5 h-5 flex-shrink-0 text-indigo-200 mt-0.5 sm:mt-0" /><span className="break-keep leading-tight">{formatDateTime(schedule.date)}</span>
-{dDayString && <span className="ml-1 bg-pink-500 text-white text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-full shadow-sm flex-shrink-0 whitespace-nowrap">{dDayString}</span>}
-</div>
-<div className="flex items-start gap-1.5 text-indigo-100 text-base sm:text-lg">
-<User className="w-5 h-5 flex-shrink-0 mt-0.5" /><span className="break-keep leading-tight">{schedule.location}</span>
-</div>
-{schedule.note && (
-<div className="flex items-start gap-1.5 text-indigo-100 text-base sm:text-lg">
-<FileText className="w-5 h-5 flex-shrink-0 mt-0.5" /><span className="break-keep leading-tight">{schedule.note}</span>
-</div>
-)}
-</div>
-</div>
-</div>
-)}
-</section>
-
-<section className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 flex flex-col flex-shrink-0 relative overflow-hidden">
-<div className="p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between">
-<div className="flex items-center gap-2">
-<PlusCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500" /><h2 className="text-sm sm:text-base font-bold">새 안건 등록</h2>
-</div>
-{!isRegistrationOpen && <span className="bg-red-100 text-red-600 text-[10px] sm:text-xs font-bold px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full flex items-center gap-1"><Lock className="w-3 h-3" /> 마감됨</span>}
-</div>
-
-{isRegistrationOpen ? (
-<form onSubmit={handleSubmit} className="p-3 sm:p-4 flex flex-col gap-3">
-{/* ✨ 공지/토론/연수 선택란 */}
-<div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
-  <div className="flex gap-2 sm:w-2/5">
-    <input type="text" placeholder="등록자 *" className="w-1/2 px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={newAgenda.author} onChange={(e) => setNewAgenda({...newAgenda, author: e.target.value})} required />
-    <select value={newAgenda.type} onChange={(e) => setNewAgenda({...newAgenda, type: e.target.value})} className={`w-1/2 px-2 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white font-medium ${!newAgenda.type ? 'text-slate-400' : 'text-slate-700'}`} required>
-      <option value="" disabled hidden>유형 *</option>
-      <option value="공지" className="text-slate-700">공지</option>
-      <option value="토론" className="text-slate-700">토론</option>
-      <option value="연수" className="text-slate-700">연수</option>
-    </select>
-  </div>
-  <input type="text" placeholder="안건 제목 *" className="sm:w-3/5 px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={newAgenda.title} onChange={(e) => setNewAgenda({...newAgenda, title: e.target.value})} required />
-</div>
-<textarea placeholder="상세 내용 (선택)" className="w-full min-h-[80px] sm:min-h-[100px] px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" value={newAgenda.description} onChange={(e) => setNewAgenda({...newAgenda, description: e.target.value})}></textarea>
-
-<div className="flex flex-col gap-2">
-  <label className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-slate-300 rounded-md cursor-pointer hover:border-indigo-400 hover:bg-indigo-50 transition-colors text-slate-500 hover:text-indigo-600">
-    <Paperclip className="w-4 h-4 flex-shrink-0" />
-    <span className="text-xs sm:text-sm">파일 첨부 (이미지, PDF, 문서 등 · 파일당 최대 10MB)</span>
-    <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden" onChange={handleFileSelect} disabled={isUploading} />
-  </label>
-  {selectedFiles.length > 0 && (
-    <div className="flex flex-col gap-1.5">
-      {selectedFiles.map((file, idx) => (
-        <div key={idx} className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5">
-          {file.type.startsWith('image/') ? <Image className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />}
-          <span className="text-xs text-slate-700 flex-1 truncate">{file.name}</span>
-          <span className="text-[10px] text-slate-400 flex-shrink-0">{(file.size / 1024).toFixed(0)}KB</span>
-          <button type="button" onClick={() => handleRemoveFile(idx)} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"><XIcon className="w-3.5 h-3.5" /></button>
-        </div>
-      ))}
-    </div>
-  )}
-  {isUploading && (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between items-center"><span className="text-xs text-indigo-600 font-medium">파일 업로드 중...</span><span className="text-xs text-indigo-600 font-bold">{uploadProgress}%</span></div>
-      <div className="w-full bg-slate-200 rounded-full h-1.5"><div className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style={{width: `${uploadProgress}%`}}></div></div>
-    </div>
-  )}
-</div>
-
-<button type="submit" disabled={isUploading} className={`w-full mt-1 sm:mt-2 text-white font-medium py-2.5 sm:py-3 rounded-md transition-colors flex items-center justify-center gap-1.5 text-sm sm:text-base shadow-sm ${isUploading ? 'bg-indigo-300 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700'}`}>
-<PlusCircle className="w-4 h-4 sm:w-5 sm:h-5" />{isUploading ? '등록 중...' : '추가하기'}
-</button>
-</form>
-) : (
-<div className="p-8 flex flex-col items-center justify-center text-slate-400 bg-slate-50/50">
-<Lock className="w-10 h-10 mb-3 opacity-30" />
-<p className="text-sm sm:text-base font-medium text-slate-600">안건 등록이 마감되었습니다.</p>
-<p className="text-xs sm:text-sm mt-1 text-center">다음 일정이 새로 설정되면 다시 오픈됩니다.</p>
-</div>
-)}
-</section>
-</div>
-
-<section className="w-full lg:flex-1 bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:h-full lg:overflow-hidden">
-<div className="p-2.5 sm:p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 flex-shrink-0">
-<div className="flex items-center gap-1.5 sm:gap-2">
-<List className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-500" /><h2 className="text-xs sm:text-sm font-bold">등록된 안건 목록</h2>
-</div>
-<span className="bg-indigo-100 text-indigo-700 text-[8px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full">총 {agendas.length}건</span>
-</div>
-
-<div className="p-2.5 sm:p-3 flex flex-col gap-2.5 sm:gap-3 lg:flex-1 lg:overflow-y-auto bg-slate-50/30">
-{agendas.length === 0 ? (
-<div className="py-6 sm:py-8 flex flex-col items-center justify-center text-slate-400 gap-1.5 sm:gap-2">
-<MessageSquare className="w-8 h-8 opacity-20" /><p className="text-[10px] sm:text-xs text-center">아직 등록된 안건이 없습니다.<br/>첫 번째 안건을 등록해 보세요!</p>
-</div>
-) : (
-agendas.map((agenda) => (
-editingAgendaId === agenda.id ? (
-<div key={`edit-${agenda.id}`} className="bg-indigo-50/50 p-2.5 sm:p-3 rounded-lg border border-indigo-200 flex flex-col gap-2">
-<div className="flex items-center justify-between mb-0.5">
-<h3 className="text-[10px] sm:text-xs font-bold text-indigo-700 flex items-center gap-1"><Edit2 className="w-3 h-3"/> 안건 수정 중</h3>
-<button onClick={handleCancelAgendaEdit} className="p-1 text-slate-500 hover:bg-slate-200 rounded-md transition-colors"><XIcon className="w-3 h-3" /></button>
-</div>
-
-{/* ✨ 공지/토론/연수 수정 폼 */}
-<div className="flex gap-2 mb-1">
-  <input type="text" className="w-1/2 px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500" value={editAgendaForm.author} onChange={(e) => setEditAgendaForm({...editAgendaForm, author: e.target.value})} placeholder="등록자 *" />
-  <select className="w-1/2 px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white" value={editAgendaForm.type || ''} onChange={(e) => setEditAgendaForm({...editAgendaForm, type: e.target.value})}>
-    <option value="" disabled hidden>유형 *</option>
-    <option value="공지">공지</option>
-    <option value="토론">토론</option>
-    <option value="연수">연수</option>
-  </select>
-</div>
-<input type="text" className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 mb-1" value={editAgendaForm.title} onChange={(e) => setEditAgendaForm({...editAgendaForm, title: e.target.value})} placeholder="안건 제목 *" />
-
-<textarea className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm resize-none min-h-[60px] focus:outline-none focus:ring-1 focus:ring-indigo-500" value={editAgendaForm.description} onChange={(e) => setEditAgendaForm({...editAgendaForm, description: e.target.value})} placeholder="상세 내용"></textarea>
-
-{editAgendaForm.attachments && editAgendaForm.attachments.length > 0 && (
-  <div className="flex flex-col gap-1">
-    <p className="text-[10px] text-slate-500 font-medium">첨부파일</p>
-    {editAgendaForm.attachments.map((file, idx) => (
-      <div key={idx} className="flex items-center gap-1.5 bg-white border border-slate-200 rounded px-2 py-1">
-        {file.isImage ? <Image className="w-3 h-3 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />}
-        <span className="text-[10px] text-slate-600 flex-1 truncate">{file.name}</span>
-        <button type="button" onClick={() => setEditAgendaForm({...editAgendaForm, attachments: editAgendaForm.attachments.filter((_, i) => i !== idx)})} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"><XIcon className="w-3 h-3" /></button>
-      </div>
-    ))}
-  </div>
-)}
-<label className="flex items-center gap-1.5 px-2 py-1.5 border border-dashed border-indigo-200 rounded-md cursor-pointer hover:bg-indigo-50 transition-colors text-indigo-400 hover:text-indigo-600">
-  <Paperclip className="w-3 h-3 flex-shrink-0" /><span className="text-[10px]">새 파일 추가 (최대 10MB)</span>
-  <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden"
-    onChange={(e) => {
-      const files = Array.from(e.target.files).filter(f => {
-        if (f.size > 10 * 1024 * 1024) { showToast(`"${f.name}"은 10MB 초과입니다.`); return false; }
-        return true;
-      });
-      if (files.length > 0) { setPendingFiles(files); setPendingTarget('edit'); setShowPrivacyWarning(true); }
-      e.target.value = '';
-    }}
-  />
-</label>
-<div className="flex justify-end mt-1">
-<button onClick={handleSaveAgendaEdit} className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 transition-colors text-[10px] sm:text-xs"><Save className="w-3 h-3" />저장완료</button>
-</div>
-</div>
-) : (
-<div key={agenda.id} className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group relative">
-<div className="flex justify-between items-start mb-1 pr-14 sm:pr-16">
-{/* ✨ 공지/토론/연수 뱃지 표시 */}
-<h3 className="text-xs sm:text-sm font-bold text-slate-800 leading-tight flex items-center gap-1.5 flex-wrap">
-  {agenda.type === '공지' ? (
-    <span className="text-rose-500 bg-rose-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-rose-100 flex-shrink-0 shadow-sm">공지</span>
-  ) : agenda.type === '연수' ? (
-    <span className="text-emerald-500 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-emerald-100 flex-shrink-0 shadow-sm">연수</span>
-  ) : (
-    <span className="text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-indigo-100 flex-shrink-0 shadow-sm">토론</span>
-  )}
-  <span>{agenda.title}</span>
-</h3>
-</div>
-
-<div className="absolute top-2.5 right-2.5 flex flex-col items-end gap-0.5 sm:gap-1">
-{(isRegistrationOpen || isAdmin) && (
-<div className="opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity flex gap-0.5 bg-white/90 rounded px-1 pb-1 shadow-sm border border-slate-100">
-<button onClick={() => handleEditAgendaClick(agenda)} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="수정"><Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /></button>
-<button onClick={() => handleDeleteAgenda(agenda.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="삭제"><Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /></button>
-</div>
-)}
-</div>
-
-{agenda.description && <p className="text-slate-600 text-[10px] sm:text-xs mt-1.5 mb-2 whitespace-pre-wrap leading-relaxed">{agenda.description}</p>}
-
-{agenda.attachments && agenda.attachments.length > 0 && (
-  <div className="mt-1.5 mb-2 flex flex-col gap-1">
-    {agenda.attachments.map((file, idx) => (
-      file.isImage ? (
-        <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="block group">
-          <div className="relative rounded-md overflow-hidden border border-slate-200 bg-slate-100" style={{maxHeight: '120px'}}>
-            <img src={file.url} alt={file.name} className="w-full object-cover" style={{maxHeight: '120px'}} />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center"><Download className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" /></div>
-          </div>
-          <p className="text-[10px] text-slate-400 mt-0.5 truncate">{file.name}</p>
-        </a>
-      ) : (
-        <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-md hover:bg-indigo-50 hover:border-indigo-200 transition-colors group">
-          <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />
-          <span className="text-[10px] sm:text-xs text-slate-600 group-hover:text-indigo-700 flex-1 truncate">{file.name}</span>
-          <Download className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 flex-shrink-0" />
-        </a>
-      )
-    ))}
-  </div>
-)}
-
-<div className="flex items-center gap-1 sm:gap-1.5 mt-2 pt-2 border-t border-slate-50">
-<div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600"><User className="w-2.5 h-2.5 sm:w-3 sm:h-3" /></div>
-<span className="text-[10px] sm:text-xs font-medium text-slate-700">{agenda.author}</span>
-{agenda.attachments && agenda.attachments.length > 0 && <span className="ml-auto flex items-center gap-0.5 text-[10px] text-slate-400"><Paperclip className="w-2.5 h-2.5" />{agenda.attachments.length}</span>}
-</div>
-
-{/* 💬 댓글 영역 */}
-<div className="mt-3 pt-3 border-t border-slate-100 bg-slate-50/30 rounded-b-lg -mx-3 -mb-3 px-3 pb-3">
-  <div className="flex items-center gap-1.5 mb-2.5">
-    <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
-    <span className="text-[10px] sm:text-xs font-bold text-slate-600">댓글 {(agenda.comments || []).length}</span>
-  </div>
-  
-  {(agenda.comments || []).length > 0 && (
-    <div className="flex flex-col gap-1.5 mb-2.5">
-      {agenda.comments.map(comment => (
-        <div key={comment.id} className="bg-white px-2.5 py-2 rounded-lg flex flex-col gap-0.5 relative group border border-slate-100 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold text-slate-700">{comment.author}</span>
-            <span className="text-[8px] text-slate-400">{new Date(comment.createdAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-          </div>
-          <p className="text-[10px] sm:text-[11px] text-slate-600 break-words mt-0.5">{comment.text}</p>
-          {(isRegistrationOpen || isAdmin) && (
-            <button onClick={() => handleDeleteComment(agenda.id, comment.id)} className="absolute top-1.5 right-1.5 p-0.5 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity rounded bg-white shadow-sm" title="댓글 삭제">
-              <XIcon className="w-3 h-3" />
+            <button onClick={() => setShowAgendaFilePicker(false)} className="mt-3 flex-shrink-0 w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-xl transition-colors">
+              닫기
             </button>
-          )}
+          </div>
         </div>
-      ))}
+      )}
+
+      {/* 개인정보 포함 파일 업로드 경고 모달 */}
+      {showPrivacyWarning && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-[70] p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-slate-100">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                <Lock className="w-5 h-5 text-red-500" />
+              </div>
+              <h3 className="text-base font-bold text-slate-800">개인정보 포함 파일 확인</h3>
+            </div>
+            <p className="text-sm text-slate-600 mb-3 leading-relaxed">첨부하려는 파일에 아래 항목이 포함되어 있나요?</p>
+            <ul className="text-sm text-slate-700 bg-red-50 border border-red-100 rounded-xl p-3.5 mb-5 flex flex-col gap-1.5">
+              <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>학생 개인정보가 담긴 문서</li>
+              <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>교직원 인사 관련 자료</li>
+              <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>성적, 생활기록부 관련 자료</li>
+              <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>학부모 연락처 등 개인정보</li>
+            </ul>
+            <div className="flex gap-2">
+              <button onClick={handlePrivacyConfirmBlock} disabled={isUploading} className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white font-bold rounded-xl transition-colors text-sm">
+                예, 포함되어 있어요
+              </button>
+              <button onClick={handlePrivacyConfirmSafe} disabled={isUploading} className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl transition-colors text-sm">
+                {isUploading ? '업로드 중...' : '아니요, 없어요'}
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 text-center mt-3 leading-relaxed">"예"를 선택하면 업로드가 차단됩니다.<br/>개인정보 파일이 필요한 경우 출력물로 배포해주세요.</p>
+          </div>
+        </div>
+      )}
+
+      {/* 관리자 로그인 모달 창 */}
+      {showAdminModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-center z-[60] p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-slate-100 transform transition-all">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2"><Lock className="w-5 h-5 text-indigo-500" /> 관리자 로그인</h3>
+              <button onClick={() => { setShowAdminModal(false); setLoginError(false); setAdminPassword(''); }} className="text-slate-400 hover:text-slate-600">
+                <XIcon className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-500 mb-4">일정 수정 및 전체 안건 관리를 위해<br/>비밀번호를 입력해주세요.</p>
+            <form onSubmit={handleAdminLoginSubmit}>
+              <input type="password" placeholder="비밀번호 입력 (열려라 참깨)" className={`w-full px-3 py-2.5 text-sm sm:text-base border rounded-lg focus:outline-none focus:ring-2 mb-2 transition-colors ${loginError ? 'border-red-300 focus:ring-red-200' : 'border-slate-300 focus:ring-indigo-200'}`} value={adminPassword} onChange={(e) => { setAdminPassword(e.target.value); setLoginError(false); }} autoFocus />
+              {loginError && <p className="text-red-500 text-[10px] sm:text-xs mb-2 pl-1">비밀번호가 일치하지 않습니다.</p>}
+              <button type="submit" className="w-full mt-3 bg-indigo-600 text-white font-medium py-2.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">확인</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 지난 다모임 내용 모달 */}
+      {showPastNotesModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-2xl shadow-2xl border border-slate-100 flex flex-col max-h-[85vh]">
+            <div className="flex justify-between items-center mb-4 flex-shrink-0">
+              <h3 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2"><FileText className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500" />지난 다모임내용</h3>
+              <button onClick={() => setShowPastNotesModal(false)} className="text-slate-400 hover:text-slate-600 p-1"><XIcon className="w-5 h-5 sm:w-6 sm:h-6" /></button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto mb-4 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200 shadow-inner">
+              {isEditingPastNotes ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex gap-2 mb-2 border-b border-slate-200 pb-4">
+                    <button onClick={handleAddPastNote} className="flex-1 py-2.5 border border-indigo-200 text-indigo-600 rounded-md hover:bg-indigo-50 transition-colors flex items-center justify-center gap-1.5 font-bold text-sm sm:text-base bg-white shadow-sm">
+                      <PlusCircle className="w-4 h-4" />빈 회의록 추가
+                    </button>
+                    {!isRegistrationOpen && agendas.length > 0 && (
+                      <button onClick={handleLoadCurrentAgendas} className="flex-1 py-2.5 border border-purple-200 text-purple-600 rounded-md hover:bg-purple-50 transition-colors flex items-center justify-center gap-1.5 font-bold text-sm sm:text-base bg-white shadow-sm">
+                        <List className="w-4 h-4" />이번 회의록 초안 만들기
+                      </button>
+                    )}
+                  </div>
+                  {editPastNotesForm.map((note) => (
+                    <div key={note.id} className="relative group bg-white rounded-md border border-indigo-200 overflow-hidden shadow-sm flex flex-col">
+                      <div className="flex items-center">
+                        <input className="w-full p-3 pr-10 font-bold text-slate-800 text-sm sm:text-base focus:outline-none bg-transparent" value={note.title || ''} onChange={(e) => handleEditPastNoteChange(note.id, 'title', e.target.value)} placeholder="회의록 제목을 입력하세요." />
+                        <button onClick={() => handleDeletePastNote(note.id)} className="absolute top-2 right-2 p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors z-10" title="이 회의록 삭제"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                      <RichEditor initialValue={note.content} onHTMLChange={(html) => handleEditPastNoteChange(note.id, 'content', html)} />
+                      <div className="px-3 pb-3 pt-1 border-t border-slate-100 flex flex-col gap-1.5">
+                        <p className="text-[10px] text-slate-400 font-medium flex items-center gap-1"><Paperclip className="w-3 h-3" />첨부파일</p>
+                        {(note.attachments || []).length > 0 && (
+                          <div className="flex flex-col gap-1">
+                            {(note.attachments || []).map((file, idx) => (
+                              <div key={idx} className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2 py-1">
+                                {file.isImage ? <Image className="w-3 h-3 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />}
+                                <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-indigo-600 hover:underline flex-1 truncate">{file.name}</a>
+                                <button type="button" onClick={() => handleEditPastNoteChange(note.id, 'attachments', (note.attachments || []).filter((_, i) => i !== idx))} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0" title="첨부파일 삭제"><XIcon className="w-3 h-3" /></button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-1.5 flex-wrap">
+                          <label className="flex items-center gap-1.5 px-2 py-1 border border-dashed border-indigo-200 rounded cursor-pointer hover:bg-indigo-50 transition-colors text-indigo-400 hover:text-indigo-600 w-fit">
+                            <PlusCircle className="w-3 h-3" /><span className="text-[10px]">파일 추가</span>
+                            <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden"
+                              onChange={(e) => {
+                                const files = Array.from(e.target.files).filter(f => {
+                                  if (f.size > 10 * 1024 * 1024) { showToast(`"${f.name}"은 10MB 초과입니다.`); return false; }
+                                  return true;
+                                });
+                                if (files.length > 0) { setPendingFiles(files); setPendingTarget('note'); setPendingNoteId(note.id); setShowPrivacyWarning(true); }
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <button type="button" onClick={() => { setAgendaFilePickerNoteId(note.id); setShowAgendaFilePicker(true); }} className="flex items-center gap-1.5 px-2 py-1 border border-dashed border-purple-200 rounded cursor-pointer hover:bg-purple-50 transition-colors text-purple-400 hover:text-purple-600">
+                            <Paperclip className="w-3 h-3" /><span className="text-[10px]">안건 파일 불러오기</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {pastNotes.length === 0 ? (
+                    <p className="text-center text-slate-400 py-10 text-sm sm:text-base">등록된 지난 다모임 내용이 없습니다.</p>
+                  ) : (
+                    pastNotes.map(note => {
+                      let displayTitle = note.title;
+                      let displayBody = note.content;
+                      let useHtml = note.isHtml;
+                      if (displayTitle === undefined) {
+                        const lines = note.content.trim().split('\n');
+                        displayTitle = lines[0] || '(제목 없음)';
+                        displayBody = lines.slice(1).join('\n').trim();
+                        useHtml = false;
+                      }
+                      const isExpanded = expandedNoteId === note.id;
+
+                      return (
+                        <div key={note.id} className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+                          <button onClick={() => setExpandedNoteId(isExpanded ? null : note.id)} className="w-full text-left px-4 py-3.5 hover:bg-slate-50 flex justify-between items-center transition-colors focus:outline-none">
+                            <span className="font-bold text-slate-800 text-sm sm:text-base truncate pr-4">{displayTitle}</span>
+                            <ChevronDown className={`w-5 h-5 text-slate-400 flex-shrink-0 transform transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                          </button>
+                          {isExpanded && displayBody && (
+                            <div className="px-4 py-3.5 border-t border-slate-100 text-sm sm:text-base text-slate-600 bg-slate-50/50">
+                              {useHtml ? <div dangerouslySetInnerHTML={{ __html: displayBody }} className="leading-relaxed" /> : <div className="whitespace-pre-wrap leading-relaxed">{displayBody}</div>}
+                            </div>
+                          )}
+                          {isExpanded && note.attachments && note.attachments.length > 0 && (
+                            <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/30 flex flex-col gap-1.5">
+                              <p className="text-[10px] text-slate-400 font-medium flex items-center gap-1"><Paperclip className="w-3 h-3" />첨부파일</p>
+                              {note.attachments.map((file, idx) => (
+                                file.isImage ? (
+                                  <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="block group">
+                                    <div className="relative rounded-md overflow-hidden border border-slate-200 bg-slate-100" style={{maxHeight:'100px'}}>
+                                      <img src={file.url} alt={file.name} className="w-full object-cover" style={{maxHeight:'100px'}} />
+                                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center"><Download className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" /></div>
+                                    </div>
+                                    <p className="text-[10px] text-slate-400 mt-0.5 truncate">{file.name}</p>
+                                  </a>
+                                ) : (
+                                  <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-2 py-1.5 bg-white border border-slate-200 rounded-md hover:bg-indigo-50 hover:border-indigo-200 transition-colors group">
+                                    <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                                    <span className="text-xs text-slate-600 group-hover:text-indigo-700 flex-1 truncate">{file.name}</span>
+                                    <Download className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 flex-shrink-0" />
+                                  </a>
+                                )
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {isAdmin && (
+              <div className="flex justify-end gap-2 flex-shrink-0 pt-2 border-t border-slate-100">
+                {isEditingPastNotes ? (
+                  <>
+                    <button onClick={() => setIsEditingPastNotes(false)} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition-colors text-xs sm:text-sm font-medium">취소</button>
+                    <button onClick={handleSavePastNotes} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs sm:text-sm font-medium"><Save className="w-4 h-4"/>내용 저장</button>
+                  </>
+                ) : (
+                  <button onClick={() => setIsEditingPastNotes(true)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition-colors text-xs sm:text-sm font-medium"><Edit2 className="w-4 h-4"/>관리자 수정</button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="w-full max-w-5xl h-[100dvh] sm:h-[90vh] flex flex-col bg-slate-50 text-slate-800 sm:rounded-3xl shadow-2xl overflow-hidden border-0 sm:border border-slate-300 transition-all duration-300">
+
+        <header className="bg-white shadow-sm px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0 z-10 border-b border-slate-100">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <MeetingIcon className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-500 flex-shrink-0" />
+              <div className="flex flex-col">
+                <h1 className="text-lg sm:text-xl font-bold text-indigo-700 leading-tight">구영초 교직원다모임</h1>
+                <p className="text-[10px] sm:text-xs text-slate-500 font-medium mt-0.5 tracking-wide">우리 학교의 내일을 함께 그리는 공간</p>
+              </div>
+            </div>
+            <div className="flex flex-col items-end gap-1.5 sm:gap-2">
+              <div className="text-[10px] sm:text-xs text-slate-400 bg-slate-100 px-2 sm:px-2.5 py-1 rounded-full whitespace-nowrap">
+                협업 보드 {isAdmin && <span className="ml-1 text-indigo-500 font-bold">(관리자)</span>}
+              </div>
+              <button onClick={handleOpenPastNotes} className="flex items-center gap-1 text-[10px] sm:text-xs text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full transition-colors cursor-pointer border border-indigo-100 shadow-sm" title="지난 다모임 결과 팝업 보기">
+                <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> 지난 다모임
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 lg:overflow-hidden overflow-y-auto p-4 sm:p-6 flex flex-col lg:flex-row gap-4 sm:gap-6">
+          <div className="w-full lg:flex-1 flex flex-col gap-4 sm:gap-5 lg:overflow-y-auto lg:pr-2 pb-2">
+
+            <section className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl sm:rounded-2xl shadow-md p-3.5 sm:p-4 text-white flex-shrink-0 relative group">
+              {isEditingSchedule && isAdmin ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between border-b border-indigo-400 pb-2 mb-1">
+                    <h2 className="text-base font-bold flex items-center gap-1.5"><Calendar className="w-4 h-4" />일정 수정</h2>
+                    <div className="flex gap-1.5">
+                      <button onClick={handleCancelScheduleClick} className="p-1.5 bg-white/20 hover:bg-white/30 rounded-md transition-colors"><XIcon className="w-4 h-4 text-white" /></button>
+                      <button onClick={handleSaveScheduleClick} className="flex items-center gap-1 px-3 py-1.5 bg-white text-indigo-600 font-bold rounded-md hover:bg-indigo-50 transition-colors text-xs sm:text-sm"><Save className="w-3.5 h-3.5" />저장</button>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <div>
+                      <label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">일시</label>
+                      <input type="datetime-local" value={editScheduleForm.date} onChange={(e) => setEditScheduleForm({...editScheduleForm, date: e.target.value})} className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                    </div>
+                    <div>
+                      <label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">장소</label>
+                      <input type="text" value={editScheduleForm.location} onChange={(e) => setEditScheduleForm({...editScheduleForm, location: e.target.value})} className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                    </div>
+                    <div>
+                      <label className="block text-indigo-100 text-xs sm:text-sm mb-1.5">참고사항</label>
+                      <input type="text" value={editScheduleForm.note} onChange={(e) => setEditScheduleForm({...editScheduleForm, note: e.target.value})} placeholder="예: 개인 텀블러 지참" className="w-full px-3 py-2 text-sm sm:text-base bg-white text-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <div className="flex items-center gap-2.5">
+                      <div className="bg-white/20 p-2 sm:p-2.5 rounded-full flex-shrink-0"><Calendar className="w-5 h-5 sm:w-6 sm:h-6 text-white" /></div>
+                      <h2 className="text-xs sm:text-sm font-medium text-indigo-100 uppercase tracking-wider">다음 다모임 일정</h2>
+                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center justify-end mt-2 sm:mt-0">
+                        <button onClick={handleEditScheduleClick} className="opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-[10px] sm:text-xs bg-white/20 hover:bg-white/30 px-2 py-1.5 rounded text-white cursor-pointer"><Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />수정</button>
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex flex-col gap-1 mt-1">
+                      <div className="flex items-start sm:items-center gap-1.5 text-base sm:text-lg font-bold">
+                        <Clock className="w-5 h-5 flex-shrink-0 text-indigo-200 mt-0.5 sm:mt-0" /><span className="break-keep leading-tight">{formatDateTime(schedule.date)}</span>
+                        {dDayString && <span className="ml-1 bg-pink-500 text-white text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-full shadow-sm flex-shrink-0 whitespace-nowrap">{dDayString}</span>}
+                      </div>
+                      <div className="flex items-start gap-1.5 text-indigo-100 text-base sm:text-lg">
+                        <User className="w-5 h-5 flex-shrink-0 mt-0.5" /><span className="break-keep leading-tight">{schedule.location}</span>
+                      </div>
+                      {schedule.note && (
+                        <div className="flex items-start gap-1.5 text-indigo-100 text-base sm:text-lg">
+                          <FileText className="w-5 h-5 flex-shrink-0 mt-0.5" /><span className="break-keep leading-tight">{schedule.note}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 flex flex-col flex-shrink-0 relative overflow-hidden">
+              <div className="p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <PlusCircle className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500" /><h2 className="text-sm sm:text-base font-bold">새 안건 등록</h2>
+                </div>
+                {!isRegistrationOpen && <span className="bg-red-100 text-red-600 text-[10px] sm:text-xs font-bold px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full flex items-center gap-1"><Lock className="w-3 h-3" /> 마감됨</span>}
+              </div>
+
+              {isRegistrationOpen ? (
+                <form onSubmit={handleSubmit} className="p-3 sm:p-4 flex flex-col gap-3">
+                  {/* 공지/토론/연수/설문조사 선택란 */}
+                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                    <div className="flex gap-2 sm:w-2/5">
+                      <input type="text" placeholder="등록자 *" className="w-1/2 px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={newAgenda.author} onChange={(e) => setNewAgenda({...newAgenda, author: e.target.value})} required />
+                      <select
+                        value={newAgenda.type}
+                        onChange={(e) => {
+                          const selectedType = e.target.value;
+                          setNewAgenda({...newAgenda, type: selectedType});
+                          if (selectedType === '설문조사') {
+                            setShowSurveyBuilder(true);
+                          }
+                        }}
+                        className={`w-1/2 px-2 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white font-medium ${!newAgenda.type ? 'text-slate-400' : 'text-slate-700'}`}
+                        required
+                      >
+                        <option value="" disabled hidden>유형 *</option>
+                        <option value="공지" className="text-slate-700">공지</option>
+                        <option value="토론" className="text-slate-700">토론</option>
+                        <option value="연수" className="text-slate-700">연수</option>
+                        <option value="설문조사" className="text-slate-700">설문조사</option>
+                      </select>
+                    </div>
+                    <input type="text" placeholder="안건 제목 *" className="sm:w-3/5 px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={newAgenda.title} onChange={(e) => setNewAgenda({...newAgenda, title: e.target.value})} required />
+                  </div>
+                  <textarea placeholder="상세 내용 (선택)" className="w-full min-h-[80px] sm:min-h-[100px] px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" value={newAgenda.description} onChange={(e) => setNewAgenda({...newAgenda, description: e.target.value})}></textarea>
+
+                  {/* 다중 문항(5개 이상) 익명 설문조사 빌더 */}
+                  <div className="flex flex-col gap-2">
+                    {!showSurveyBuilder ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowSurveyBuilder(true)}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100/70 text-indigo-600 rounded-md transition-colors text-xs sm:text-sm font-medium"
+                      >
+                        <BarChart2 className="w-4 h-4 flex-shrink-0" />
+                        <span>익명 설문조사 첨부하기 (다중 문항 · 4지선다 이상)</span>
+                      </button>
+                    ) : (
+                      <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl p-3 flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <BarChart2 className="w-4 h-4 text-indigo-600" />
+                            <span className="text-xs sm:text-sm font-bold text-indigo-800">익명 설문조사 구성</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-600 text-white font-bold">
+                              총 {surveyForm.questions.length}문항
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowSurveyBuilder(false);
+                              setSurveyForm({ subtitle: '', questions: [createEmptyQuestion(1)] });
+                            }}
+                            className="text-slate-400 hover:text-red-500 p-1 rounded transition-colors"
+                            title="설문조사 제거"
+                          >
+                            <XIcon className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <input
+                          type="text"
+                          placeholder="설문 안내 문구 (선택 · 예: 교직원 의견 수렴을 위한 익명 설문입니다)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-indigo-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                          value={surveyForm.subtitle}
+                          onChange={(e) => setSurveyForm({ ...surveyForm, subtitle: e.target.value })}
+                        />
+
+                        {/* 문항 목록 */}
+                        <div className="flex flex-col gap-3">
+                          {surveyForm.questions.map((q, qIdx) => (
+                            <div key={q.id} className="bg-white border border-indigo-100 rounded-lg p-2.5 shadow-sm flex flex-col gap-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold text-indigo-600">문항 {qIdx + 1}</span>
+                                {surveyForm.questions.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSurveyQuestion(q.id)}
+                                    className="text-[10px] text-slate-400 hover:text-red-500 flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-red-50 transition-colors"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> 문항 삭제
+                                  </button>
+                                )}
+                              </div>
+
+                              <input
+                                type="text"
+                                placeholder={`문항 ${qIdx + 1} 질문을 입력하세요 *`}
+                                className="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-400 font-medium"
+                                value={q.question}
+                                onChange={(e) => handleQuestionFieldChange(q.id, 'question', e.target.value)}
+                              />
+
+                              {/* 문항별 선택지 (기본 4개 이상) */}
+                              <div className="flex flex-col gap-1.5 pl-1">
+                                {q.options.map((opt, oIdx) => (
+                                  <div key={opt.id} className="flex items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-400 w-4 text-center flex-shrink-0">
+                                      {oIdx + 1}.
+                                    </span>
+                                    <input
+                                      type="text"
+                                      placeholder={`선택지 ${oIdx + 1}${oIdx < 2 ? ' *' : ''}`}
+                                      className="flex-1 px-2 py-1 text-xs bg-slate-50/70 focus:bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                                      value={opt.text}
+                                      onChange={(e) => handleQuestionOptionChange(q.id, opt.id, e.target.value)}
+                                    />
+                                    {q.options.length > 2 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveQuestionOption(q.id, opt.id)}
+                                        className="p-0.5 text-slate-300 hover:text-red-500 rounded transition-colors flex-shrink-0"
+                                        title="선택지 삭제"
+                                      >
+                                        <XIcon className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddQuestionOption(q.id)}
+                                  className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
+                                >
+                                  <PlusCircle className="w-3 h-3" /> 선택지 추가 (현재 {q.options.length}개)
+                                </button>
+
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={q.allowMultiple}
+                                      onChange={(e) => handleQuestionFieldChange(q.id, 'allowMultiple', e.target.checked)}
+                                      className="rounded text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span>복수 선택 허용</span>
+                                  </label>
+
+                                  {q.allowMultiple && (
+                                    <div className="flex items-center gap-1 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                                      <span className="text-[10px] font-bold text-indigo-700">최소</span>
+                                      <select
+                                        value={q.minSelections || 1}
+                                        onChange={(e) => handleQuestionFieldChange(q.id, 'minSelections', Number(e.target.value))}
+                                        className="text-[10px] font-bold text-indigo-800 bg-white border border-indigo-200 rounded px-1 py-0.5 focus:outline-none"
+                                      >
+                                        {Array.from({ length: q.options.length }, (_, i) => i + 1).map(n => (
+                                          <option key={n} value={n}>{n}개 이상</option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* 문항 추가 버튼 (1개씩 또는 5문항까지 빠르게 확장) */}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleAddSurveyQuestion(1)}
+                            className="flex-1 py-1.5 px-3 bg-white hover:bg-indigo-100/70 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" /> 문항 추가
+                          </button>
+                          {surveyForm.questions.length < 5 && (
+                            <button
+                              type="button"
+                              onClick={() => handleAddSurveyQuestion(5 - surveyForm.questions.length)}
+                              className="py-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-colors shadow-sm"
+                            >
+                              <PlusCircle className="w-3.5 h-3.5" /> 5문항 한번에 구성
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-500 leading-relaxed">
+                          * 모든 응답은 철저히 익명으로 처리되며, 빈 선택지는 등록 시 자동으로 제외됩니다.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 파일 첨부 영역 */}
+                  <div className="flex flex-col gap-2">
+                    <label className="flex items-center gap-2 px-3 py-2 border-2 border-dashed border-slate-300 rounded-md cursor-pointer hover:border-indigo-400 hover:bg-indigo-50 transition-colors text-slate-500 hover:text-indigo-600">
+                      <Paperclip className="w-4 h-4 flex-shrink-0" />
+                      <span className="text-xs sm:text-sm">파일 첨부 (이미지, PDF, 문서 등 · 파일당 최대 10MB)</span>
+                      <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden" onChange={handleFileSelect} disabled={isUploading} />
+                    </label>
+                    {selectedFiles.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {selectedFiles.map((file, idx) => (
+                          <div key={idx} className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5">
+                            {file.type.startsWith('image/') ? <Image className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />}
+                            <span className="text-xs text-slate-700 flex-1 truncate">{file.name}</span>
+                            <span className="text-[10px] text-slate-400 flex-shrink-0">{(file.size / 1024).toFixed(0)}KB</span>
+                            <button type="button" onClick={() => handleRemoveFile(idx)} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"><XIcon className="w-3.5 h-3.5" /></button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {isUploading && (
+                      <div className="flex flex-col gap-1">
+                        <div className="flex justify-between items-center"><span className="text-xs text-indigo-600 font-medium">파일 업로드 중...</span><span className="text-xs text-indigo-600 font-bold">{uploadProgress}%</span></div>
+                        <div className="w-full bg-slate-200 rounded-full h-1.5"><div className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style={{width: `${uploadProgress}%`}}></div></div>
+                      </div>
+                    )}
+                  </div>
+
+                  <button type="submit" disabled={isUploading} className={`w-full mt-1 sm:mt-2 text-white font-medium py-2.5 sm:py-3 rounded-md transition-colors flex items-center justify-center gap-1.5 text-sm sm:text-base shadow-sm ${isUploading ? 'bg-indigo-300 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700'}`}>
+                    <PlusCircle className="w-4 h-4 sm:w-5 sm:h-5" />{isUploading ? '등록 중...' : '추가하기'}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-8 flex flex-col items-center justify-center text-slate-400 bg-slate-50/50">
+                  <Lock className="w-10 h-10 mb-3 opacity-30" />
+                  <p className="text-sm sm:text-base font-medium text-slate-600">안건 등록이 마감되었습니다.</p>
+                  <p className="text-xs sm:text-sm mt-1 text-center">다음 일정이 새로 설정되면 다시 오픈됩니다.</p>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* 등록된 안건 목록 섹션 */}
+          <section className="w-full lg:flex-1 bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:h-full lg:overflow-hidden">
+            <div className="p-2.5 sm:p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 flex-shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <List className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-500" /><h2 className="text-xs sm:text-sm font-bold">등록된 안건 목록</h2>
+              </div>
+              <span className="bg-indigo-100 text-indigo-700 text-[8px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full">총 {agendas.length}건</span>
+            </div>
+
+            <div className="p-2.5 sm:p-3 flex flex-col gap-2.5 sm:gap-3 lg:flex-1 lg:overflow-y-auto bg-slate-50/30">
+              {agendas.length === 0 ? (
+                <div className="py-6 sm:py-8 flex flex-col items-center justify-center text-slate-400 gap-1.5 sm:gap-2">
+                  <MessageSquare className="w-8 h-8 opacity-20" /><p className="text-[10px] sm:text-xs text-center">아직 등록된 안건이 없습니다.<br/>첫 번째 안건을 등록해 보세요!</p>
+                </div>
+              ) : (
+                agendas.map((agenda) => (
+                  editingAgendaId === agenda.id ? (
+                    <div key={`edit-${agenda.id}`} className="bg-indigo-50/50 p-2.5 sm:p-3 rounded-lg border border-indigo-200 flex flex-col gap-2">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <h3 className="text-[10px] sm:text-xs font-bold text-indigo-700 flex items-center gap-1"><Edit2 className="w-3 h-3"/> 안건 수정 중</h3>
+                        <button onClick={handleCancelAgendaEdit} className="p-1 text-slate-500 hover:bg-slate-200 rounded-md transition-colors"><XIcon className="w-3 h-3" /></button>
+                      </div>
+
+                      <div className="flex gap-2 mb-1">
+                        <input type="text" className="w-1/2 px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500" value={editAgendaForm.author} onChange={(e) => setEditAgendaForm({...editAgendaForm, author: e.target.value})} placeholder="등록자 *" />
+                        <select className="w-1/2 px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white" value={editAgendaForm.type || ''} onChange={(e) => setEditAgendaForm({...editAgendaForm, type: e.target.value})}>
+                          <option value="" disabled hidden>유형 *</option>
+                          <option value="공지">공지</option>
+                          <option value="토론">토론</option>
+                          <option value="연수">연수</option>
+                          <option value="설문조사">설문조사</option>
+                        </select>
+                      </div>
+                      <input type="text" className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 mb-1" value={editAgendaForm.title} onChange={(e) => setEditAgendaForm({...editAgendaForm, title: e.target.value})} placeholder="안건 제목 *" />
+
+                      <textarea className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm resize-none min-h-[60px] focus:outline-none focus:ring-1 focus:ring-indigo-500" value={editAgendaForm.description} onChange={(e) => setEditAgendaForm({...editAgendaForm, description: e.target.value})} placeholder="상세 내용"></textarea>
+
+                      {/* 설문조사 수정 폼 */}
+                      {editAgendaForm.survey && (
+                        <div className="bg-white p-2.5 rounded-lg border border-indigo-200 flex flex-col gap-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] sm:text-xs font-bold text-indigo-700 flex items-center gap-1">
+                              <BarChart2 className="w-3.5 h-3.5"/> 설문조사 문항 수정
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEditAgendaForm({...editAgendaForm, survey: null})}
+                              className="text-[10px] text-red-500 hover:underline"
+                            >
+                              설문 전체 제거
+                            </button>
+                          </div>
+
+                          <input
+                            type="text"
+                            className="w-full px-2 py-1 text-[10px] sm:text-xs border border-slate-200 rounded focus:outline-none focus:border-indigo-400"
+                            value={editAgendaForm.survey.subtitle || ''}
+                            onChange={(e) => setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, subtitle: e.target.value}})}
+                            placeholder="설문 안내 문구 (선택)"
+                          />
+
+                          {editAgendaForm.survey.questions.map((q, qIdx) => (
+                            <div key={q.id} className="p-2 bg-slate-50 rounded border border-slate-200 flex flex-col gap-1.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-bold text-indigo-600">문항 {qIdx + 1}</span>
+                                {editAgendaForm.survey.questions.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const nextQs = editAgendaForm.survey.questions.filter((_, i) => i !== qIdx);
+                                      setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                    }}
+                                    className="text-[10px] text-slate-400 hover:text-red-500"
+                                  >
+                                    문항 삭제
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="text"
+                                className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded focus:outline-none focus:border-indigo-400 font-medium"
+                                value={q.question}
+                                onChange={(e) => {
+                                  const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {...item, question: e.target.value} : item);
+                                  setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                }}
+                                placeholder={`문항 ${qIdx + 1} 질문 *`}
+                              />
+                              {q.options.map((opt, oIdx) => (
+                                <div key={opt.id} className="flex items-center gap-1">
+                                  <span className="text-[10px] text-slate-400 w-3">{oIdx + 1}.</span>
+                                  <input
+                                    type="text"
+                                    className="flex-1 px-2 py-0.5 text-[10px] sm:text-xs bg-white border border-slate-200 rounded focus:outline-none focus:border-indigo-400"
+                                    value={opt.text}
+                                    onChange={(e) => {
+                                      const nextOpts = q.options.map((o, oi) => oi === oIdx ? {...o, text: e.target.value} : o);
+                                      const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {...item, options: nextOpts} : item);
+                                      setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                    }}
+                                    placeholder={`선택지 ${oIdx + 1}`}
+                                  />
+                                  {q.options.length > 2 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextOpts = q.options.filter((_, oi) => oi !== oIdx);
+                                        const nextMin = Math.min(q.minSelections || 1, nextOpts.length);
+                                        const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {...item, options: nextOpts, minSelections: nextMin} : item);
+                                        setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                      }}
+                                      className="p-0.5 text-slate-400 hover:text-red-500"
+                                    >
+                                      <XIcon className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                              <div className="flex items-center justify-between pt-1 gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextOpts = [...q.options, { id: `opt_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, text: '' }];
+                                    const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {...item, options: nextOpts} : item);
+                                    setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                  }}
+                                  className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                >
+                                  + 선택지 추가
+                                </button>
+                                <div className="flex items-center gap-2">
+                                  <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={!!q.allowMultiple}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {
+                                          ...item,
+                                          allowMultiple: checked,
+                                          minSelections: checked ? Math.max(1, item.minSelections || 1) : 1
+                                        } : item);
+                                        setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                      }}
+                                    />
+                                    <span>복수선택</span>
+                                  </label>
+                                  {q.allowMultiple && (
+                                    <select
+                                      value={q.minSelections || 1}
+                                      onChange={(e) => {
+                                        const nextMin = Number(e.target.value);
+                                        const nextQs = editAgendaForm.survey.questions.map((item, i) => i === qIdx ? {...item, minSelections: nextMin} : item);
+                                        setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                                      }}
+                                      className="text-[10px] font-bold text-indigo-700 bg-white border border-indigo-200 rounded px-1 py-0.5"
+                                    >
+                                      {Array.from({ length: q.options.length }, (_, i) => i + 1).map(n => (
+                                        <option key={n} value={n}>최소 {n}개 이상</option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextQs = [...editAgendaForm.survey.questions, createEmptyQuestion(editAgendaForm.survey.questions.length + 1)];
+                              setEditAgendaForm({...editAgendaForm, survey: {...editAgendaForm.survey, questions: nextQs}});
+                            }}
+                            className="self-start text-[10px] font-bold text-indigo-600 hover:underline"
+                          >
+                            + 새 문항 추가
+                          </button>
+                        </div>
+                      )}
+
+                      {editAgendaForm.attachments && editAgendaForm.attachments.length > 0 && (
+                        <div className="flex flex-col gap-1">
+                          <p className="text-[10px] text-slate-500 font-medium">첨부파일</p>
+                          {editAgendaForm.attachments.map((file, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5 bg-white border border-slate-200 rounded px-2 py-1">
+                              {file.isImage ? <Image className="w-3 h-3 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />}
+                              <span className="text-[10px] text-slate-600 flex-1 truncate">{file.name}</span>
+                              <button type="button" onClick={() => setEditAgendaForm({...editAgendaForm, attachments: editAgendaForm.attachments.filter((_, i) => i !== idx)})} className="p-0.5 text-slate-300 hover:text-red-500 transition-colors flex-shrink-0"><XIcon className="w-3 h-3" /></button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <label className="flex items-center gap-1.5 px-2 py-1.5 border border-dashed border-indigo-200 rounded-md cursor-pointer hover:bg-indigo-50 transition-colors text-indigo-400 hover:text-indigo-600">
+                        <Paperclip className="w-3 h-3 flex-shrink-0" /><span className="text-[10px]">새 파일 추가 (최대 10MB)</span>
+                        <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx" className="hidden"
+                          onChange={(e) => {
+                            const files = Array.from(e.target.files).filter(f => {
+                              if (f.size > 10 * 1024 * 1024) { showToast(`"${f.name}"은 10MB 초과입니다.`); return false; }
+                              return true;
+                            });
+                            if (files.length > 0) { setPendingFiles(files); setPendingTarget('edit'); setShowPrivacyWarning(true); }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <div className="flex justify-end mt-1">
+                        <button onClick={handleSaveAgendaEdit} className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 transition-colors text-[10px] sm:text-xs"><Save className="w-3 h-3" />저장완료</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={agenda.id} className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group relative">
+                      <div className="flex justify-between items-start mb-1 pr-14 sm:pr-16">
+                        <h3 className="text-xs sm:text-sm font-bold text-slate-800 leading-tight flex items-center gap-1.5 flex-wrap">
+                          {agenda.type === '공지' ? (
+                            <span className="text-rose-500 bg-rose-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-rose-100 flex-shrink-0 shadow-sm">공지</span>
+                          ) : agenda.type === '연수' ? (
+                            <span className="text-emerald-500 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-emerald-100 flex-shrink-0 shadow-sm">연수</span>
+                          ) : agenda.type === '설문조사' ? (
+                            <span className="text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-purple-200 flex-shrink-0 shadow-sm">설문조사</span>
+                          ) : (
+                            <span className="text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] border border-indigo-100 flex-shrink-0 shadow-sm">토론</span>
+                          )}
+                          <span>{agenda.title}</span>
+                        </h3>
+                      </div>
+
+                      <div className="absolute top-2.5 right-2.5 flex flex-col items-end gap-0.5 sm:gap-1">
+                        {(isRegistrationOpen || isAdmin) && (
+                          <div className="opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity flex gap-0.5 bg-white/90 rounded px-1 pb-1 shadow-sm border border-slate-100">
+                            <button onClick={() => handleEditAgendaClick(agenda)} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="수정"><Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /></button>
+                            <button onClick={() => handleDeleteAgenda(agenda.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="삭제"><Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /></button>
+                          </div>
+                        )}
+                      </div>
+
+                      {agenda.description && <p className="text-slate-600 text-[10px] sm:text-xs mt-1.5 mb-2 whitespace-pre-wrap leading-relaxed">{agenda.description}</p>}
+
+                      {/* 다중 문항 익명 설문조사 카드 */}
+                      {agenda.survey && agenda.survey.questions && agenda.survey.questions.length > 0 && (() => {
+                        const survey = agenda.survey;
+                        const { participantCount, questionStats } = getSurveyStats(survey);
+                        const mySubmittedAnswers = survey.responses?.[currentVoterUid]?.answers || null;
+                        const hasSubmitted = !!mySubmittedAnswers;
+                        const currentDraft = surveyDraftAnswers[agenda.id] !== undefined ? surveyDraftAnswers[agenda.id] : (mySubmittedAnswers || {});
+                        const activeMode = surveyViewModes[agenda.id] || (survey.isClosed || hasSubmitted ? 'result' : 'vote');
+
+                        return (
+                          <div className="my-2.5 p-2.5 sm:p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl flex flex-col gap-2.5">
+                            {/* 상단 헤더 */}
+                            <div className="flex items-start justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <BarChart2 className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
+                                <span className="text-[11px] sm:text-xs font-bold text-indigo-900">
+                                  익명 설문조사 ({survey.questions.length}문항)
+                                </span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-white border border-indigo-100 text-indigo-600 font-bold">
+                                  {participantCount}명 참여
+                                </span>
+                                {hasSubmitted && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">
+                                    참여완료
+                                  </span>
+                                )}
+                                {survey.isClosed && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-100 text-red-600 font-bold">
+                                    마감됨
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedSurveyAgendaId(agenda.id)}
+                                  className="flex items-center gap-1 text-[9px] sm:text-[10px] px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md font-bold transition-colors shadow-sm"
+                                  title="전체 문항 결과를 큰 화면으로 한눈에 보기"
+                                >
+                                  <Maximize2 className="w-2.5 h-2.5" /> 한눈에 보기
+                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleSurveyClosed(agenda)}
+                                    className="text-[9px] sm:text-[10px] px-2 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-md text-slate-600 font-medium transition-colors"
+                                  >
+                                    {survey.isClosed ? '재개' : '마감'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {survey.subtitle && (
+                              <p className="text-[10px] sm:text-xs text-slate-600 bg-white/70 px-2.5 py-1.5 rounded-lg border border-indigo-100/70">
+                                {survey.subtitle}
+                              </p>
+                            )}
+
+                            {/* 참여하기 / 결과보기 전환 탭 */}
+                            {!survey.isClosed && (
+                              <div className="flex gap-1 bg-white/80 p-1 rounded-lg border border-indigo-100">
+                                <button
+                                  type="button"
+                                  onClick={() => setSurveyViewModes(prev => ({ ...prev, [agenda.id]: 'vote' }))}
+                                  className={`flex-1 py-1 rounded-md text-[10px] sm:text-xs font-bold transition-colors ${
+                                    activeMode === 'vote'
+                                      ? 'bg-indigo-600 text-white shadow-sm'
+                                      : 'text-slate-500 hover:text-indigo-600'
+                                  }`}
+                                >
+                                  {hasSubmitted ? '내 응답 수정하기' : '설문 참여하기'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSurveyViewModes(prev => ({ ...prev, [agenda.id]: 'result' }))}
+                                  className={`flex-1 py-1 rounded-md text-[10px] sm:text-xs font-bold transition-colors ${
+                                    activeMode === 'result'
+                                      ? 'bg-indigo-600 text-white shadow-sm'
+                                      : 'text-slate-500 hover:text-indigo-600'
+                                  }`}
+                                >
+                                  실시간 결과 보기
+                                </button>
+                              </div>
+                            )}
+
+                            {/* 모드 1: 설문 참여 폼 */}
+                            {activeMode === 'vote' && !survey.isClosed ? (
+                              <div className="flex flex-col gap-2.5">
+                                {survey.questions.map((q, qIdx) => {
+                                  const selectedForQ = currentDraft[q.id] || [];
+                                  const requiredMin = q.allowMultiple ? (Number(q.minSelections) || 1) : 1;
+                                  const isSatisfied = selectedForQ.length >= requiredMin;
+
+                                  return (
+                                    <div key={q.id} className="bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col gap-1.5">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <p className="text-[11px] sm:text-xs font-bold text-slate-800 leading-snug">
+                                          <span className="text-indigo-600 mr-1">Q{qIdx + 1}.</span>
+                                          {q.question}
+                                        </p>
+                                        <div className="flex items-center gap-1 flex-shrink-0">
+                                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium">
+                                            {q.allowMultiple
+                                              ? (requiredMin > 1 ? `복수 · 최소 ${requiredMin}개` : '복수선택')
+                                              : '단일선택'}
+                                          </span>
+                                          {q.allowMultiple && requiredMin > 1 && (
+                                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                                              isSatisfied ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                                            }`}>
+                                              {selectedForQ.length}/{requiredMin}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="flex flex-col gap-1 mt-0.5">
+                                        {q.options.map((opt) => {
+                                          const isChecked = selectedForQ.includes(opt.id);
+                                          return (
+                                            <button
+                                              key={opt.id}
+                                              type="button"
+                                              onClick={() => handleSelectSurveyOption(agenda, q, opt.id)}
+                                              className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] sm:text-xs flex items-center gap-2 transition-all ${
+                                                isChecked
+                                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-900 font-bold shadow-sm'
+                                                  : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 text-slate-700'
+                                              }`}
+                                            >
+                                              <span className={`w-4 h-4 flex items-center justify-center flex-shrink-0 border ${
+                                                q.allowMultiple ? 'rounded' : 'rounded-full'
+                                              } ${
+                                                isChecked
+                                                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                  : 'border-slate-300 bg-white'
+                                              }`}>
+                                                {isChecked && <Check className="w-2.5 h-2.5" />}
+                                              </span>
+                                              <span className="flex-1 break-words">{opt.text}</span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+
+                                <button
+                                  type="button"
+                                  disabled={!!submittingSurveys[agenda.id]}
+                                  onClick={() => handleSubmitSurvey(agenda)}
+                                  className={`w-full py-2 text-white text-xs sm:text-sm font-bold rounded-lg shadow-sm transition-colors flex items-center justify-center gap-1.5 ${
+                                    submittingSurveys[agenda.id]
+                                      ? 'bg-indigo-300 cursor-not-allowed'
+                                      : 'bg-indigo-600 hover:bg-indigo-700'
+                                  }`}
+                                >
+                                  <Check className="w-4 h-4" />
+                                  {submittingSurveys[agenda.id]
+                                    ? '제출 중...'
+                                    : (hasSubmitted ? '수정된 익명 응답 제출하기' : '익명 설문 제출하기')}
+                                </button>
+                              </div>
+                            ) : (
+                              /* 모드 2: 실시간 결과 그래프 */
+                              <div className="flex flex-col gap-2">
+                                {questionStats.map((qs, qIdx) => {
+                                  const myAnsForQ = mySubmittedAnswers?.[qs.id] || [];
+                                  return (
+                                    <div key={qs.id} className="bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col gap-1.5">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <p className="text-[11px] sm:text-xs font-bold text-slate-800 leading-snug">
+                                          <span className="text-indigo-600 mr-1">Q{qIdx + 1}.</span>
+                                          {qs.question}
+                                        </p>
+                                        <span className="text-[9px] text-slate-400 flex-shrink-0">
+                                          {qs.allowMultiple
+                                            ? (qs.minSelections > 1 ? `복수(${qs.minSelections}개+)` : '복수')
+                                            : '단일'}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex flex-col gap-1">
+                                        {qs.options.map((opt) => {
+                                          const count = qs.counts[opt.id] || 0;
+                                          const percent = participantCount > 0 ? Math.round((count / participantCount) * 100) : 0;
+                                          const isTop = qs.maxCount > 0 && count === qs.maxCount;
+                                          const isMyChoice = myAnsForQ.includes(opt.id);
+
+                                          return (
+                                            <div
+                                              key={opt.id}
+                                              className={`relative overflow-hidden rounded-md border px-2.5 py-1.5 ${
+                                                isTop ? 'border-indigo-300 bg-indigo-50/20' : 'border-slate-100 bg-slate-50/50'
+                                              }`}
+                                            >
+                                              <div
+                                                className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                                                  isTop ? 'bg-indigo-100/85' : 'bg-slate-200/55'
+                                                }`}
+                                                style={{ width: `${percent}%` }}
+                                              />
+                                              <div className="relative z-10 flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                  <span className={`text-[10px] sm:text-xs truncate ${isTop ? 'font-bold text-indigo-900' : 'text-slate-700'}`}>
+                                                    {opt.text}
+                                                  </span>
+                                                  {isMyChoice && (
+                                                    <span className="text-[8px] px-1 py-0.2 bg-emerald-100 text-emerald-700 rounded font-bold flex-shrink-0">
+                                                      내 선택
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <div className="flex items-center gap-1 flex-shrink-0">
+                                                  <span className={`text-[10px] font-bold ${isTop ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                    {count}명
+                                                  </span>
+                                                  <span className="text-[9px] text-slate-400 w-8 text-right">
+                                                    ({percent}%)
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {agenda.attachments && agenda.attachments.length > 0 && (
+                        <div className="mt-1.5 mb-2 flex flex-col gap-1">
+                          {agenda.attachments.map((file, idx) => (
+                            file.isImage ? (
+                              <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="block group">
+                                <div className="relative rounded-md overflow-hidden border border-slate-200 bg-slate-100" style={{maxHeight: '120px'}}>
+                                  <img src={file.url} alt={file.name} className="w-full object-cover" style={{maxHeight: '120px'}} />
+                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center"><Download className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" /></div>
+                                </div>
+                                <p className="text-[10px] text-slate-400 mt-0.5 truncate">{file.name}</p>
+                              </a>
+                            ) : (
+                              <a key={idx} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-md hover:bg-indigo-50 hover:border-indigo-200 transition-colors group">
+                                <FileText className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                                <span className="text-[10px] sm:text-xs text-slate-600 group-hover:text-indigo-700 flex-1 truncate">{file.name}</span>
+                                <Download className="w-3 h-3 text-slate-300 group-hover:text-indigo-500 flex-shrink-0" />
+                              </a>
+                            )
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1 sm:gap-1.5 mt-2 pt-2 border-t border-slate-50">
+                        <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600"><User className="w-2.5 h-2.5 sm:w-3 sm:h-3" /></div>
+                        <span className="text-[10px] sm:text-xs font-medium text-slate-700">{agenda.author}</span>
+                        {agenda.attachments && agenda.attachments.length > 0 && <span className="ml-auto flex items-center gap-0.5 text-[10px] text-slate-400"><Paperclip className="w-2.5 h-2.5" />{agenda.attachments.length}</span>}
+                      </div>
+
+                      {/* 댓글 영역 */}
+                      <div className="mt-3 pt-3 border-t border-slate-100 bg-slate-50/30 rounded-b-lg -mx-3 -mb-3 px-3 pb-3">
+                        <div className="flex items-center gap-1.5 mb-2.5">
+                          <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+                          <span className="text-[10px] sm:text-xs font-bold text-slate-600">댓글 {(agenda.comments || []).length}</span>
+                        </div>
+
+                        {(agenda.comments || []).length > 0 && (
+                          <div className="flex flex-col gap-1.5 mb-2.5">
+                            {agenda.comments.map(comment => (
+                              <div key={comment.id} className="bg-white px-2.5 py-2 rounded-lg flex flex-col gap-0.5 relative group border border-slate-100 shadow-sm">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-700">{comment.author}</span>
+                                  <span className="text-[8px] text-slate-400">{new Date(comment.createdAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                </div>
+                                <p className="text-[10px] sm:text-[11px] text-slate-600 break-words mt-0.5">{comment.text}</p>
+                                {(isRegistrationOpen || isAdmin) && (
+                                  <button onClick={() => handleDeleteComment(agenda.id, comment.id)} className="absolute top-1.5 right-1.5 p-0.5 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity rounded bg-white shadow-sm" title="댓글 삭제">
+                                    <XIcon className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-1.5">
+                          <input type="text" placeholder="작성자" className="w-16 sm:w-20 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.author || ''} onChange={(e) => handleCommentChange(agenda.id, 'author', e.target.value)} />
+                          <input type="text" placeholder="댓글을 남겨주세요..." className="flex-1 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.text || ''} onChange={(e) => handleCommentChange(agenda.id, 'text', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddComment(agenda.id)} />
+                          <button
+                            disabled={!!submittingComments[agenda.id]}
+                            onClick={() => handleAddComment(agenda.id)}
+                            className={`px-2.5 py-1.5 text-white rounded-md text-[10px] sm:text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-1 ${
+                              submittingComments[agenda.id] ? 'bg-slate-400 cursor-not-allowed' : 'bg-slate-700 hover:bg-slate-800'
+                            }`}
+                          >
+                            <Send className="w-3 h-3" />등록
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                ))
+              )}
+            </div>
+          </section>
+
+        </main>
+
+        <footer className="py-2.5 sm:py-3 bg-slate-100 border-t border-slate-200 flex justify-center items-center flex-shrink-0 z-10 relative">
+          <span className="text-[10px] sm:text-xs text-slate-400 font-medium tracking-wide">&copy; 2026 GUYOUNG ELEMENTARY SCHOOL</span>
+          {!isAdmin ? (
+            <button onClick={() => setShowAdminModal(true)} className="absolute right-4 sm:right-6 text-[10px] sm:text-xs text-slate-300 hover:text-indigo-400 font-medium transition-colors">관리자</button>
+          ) : (
+            <button onClick={() => setIsAdmin(false)} className="absolute right-4 sm:right-6 text-[10px] sm:text-xs text-indigo-500 hover:text-indigo-700 font-bold transition-colors">모드 종료</button>
+          )}
+        </footer>
+
+      </div>
     </div>
-  )}
-
-  <div className="flex items-center gap-1.5">
-    <input type="text" placeholder="작성자" className="w-16 sm:w-20 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.author || ''} onChange={(e) => handleCommentChange(agenda.id, 'author', e.target.value)} />
-    <input type="text" placeholder="댓글을 남겨주세요..." className="flex-1 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.text || ''} onChange={(e) => handleCommentChange(agenda.id, 'text', e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleAddComment(agenda.id)} />
-    <button onClick={() => handleAddComment(agenda.id)} className="px-2.5 py-1.5 bg-slate-700 text-white hover:bg-slate-800 rounded-md text-[10px] sm:text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-1">
-      <Send className="w-3 h-3" />등록
-    </button>
-  </div>
-</div>
-
-</div>
-)
-))
-)}
-</div>
-</section>
-
-</main>
-
-<footer className="py-2.5 sm:py-3 bg-slate-100 border-t border-slate-200 flex justify-center items-center flex-shrink-0 z-10 relative">
-<span className="text-[10px] sm:text-xs text-slate-400 font-medium tracking-wide">&copy; 2026 GUYOUNG ELEMENTARY SCHOOL</span>
-{!isAdmin ? (
-<button onClick={() => setShowAdminModal(true)} className="absolute right-4 sm:right-6 text-[10px] sm:text-xs text-slate-300 hover:text-indigo-400 font-medium transition-colors">관리자</button>
-) : (
-<button onClick={() => setIsAdmin(false)} className="absolute right-4 sm:right-6 text-[10px] sm:text-xs text-indigo-500 hover:text-indigo-700 font-bold transition-colors">모드 종료</button>
-)}
-</footer>
-
-</div>
-</div>
-);
+  );
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
