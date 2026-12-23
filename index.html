@@ -48,6 +48,43 @@ html { font-size: 120% !important; }
 .animate-fade-in-up {
   animation: fadeInUp 0.3s ease-out forwards;
 }
+
+/* 상세 내용 인라인 이미지 스타일 */
+.desc-editor img {
+  max-width: 100%;
+  height: auto;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  margin: 0.4rem 0;
+  display: block;
+}
+.agenda-desc-content img {
+  max-width: 100%;
+  height: auto;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  margin: 0.4rem 0;
+  display: block;
+  cursor: zoom-in;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.agenda-desc-content img:hover {
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.15);
+}
+.rich-editor img {
+  max-width: 100%;
+  height: auto;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  margin: 0.4rem 0;
+  display: block;
+}
 </style>
 </head>
 <body class="bg-slate-200">
@@ -135,18 +172,21 @@ const RichEditor = ({ initialValue, onHTMLChange }) => {
   }, [initialValue, isMounted]);
 
   const execCmd = (cmd, val = null) => {
+    if (!editorRef.current) return;
     editorRef.current.focus();
     document.execCommand(cmd, false, val);
     onHTMLChange(editorRef.current.innerHTML);
   };
 
   const insertSymbol = (symbol) => {
+    if (!editorRef.current) return;
     editorRef.current.focus();
     document.execCommand('insertText', false, symbol);
     onHTMLChange(editorRef.current.innerHTML);
   };
 
   const handleInput = () => {
+    if (!editorRef.current) return;
     onHTMLChange(editorRef.current.innerHTML);
   };
 
@@ -176,7 +216,7 @@ const RichEditor = ({ initialValue, onHTMLChange }) => {
         contentEditable
         onInput={handleInput}
         onBlur={handleInput}
-        className="p-3 min-h-[150px] outline-none text-sm sm:text-base leading-relaxed"
+        className="rich-editor p-3 min-h-[150px] outline-none text-sm sm:text-base leading-relaxed break-words"
         placeholder="여기에 다모임 내용을 자유롭게 작성하세요..."
       />
     </div>
@@ -288,6 +328,297 @@ const getSurveyCloseStatus = (survey, scheduleDate, now = new Date()) => {
   return { isClosed: false, badgeText: '' };
 };
 
+// HTML 이스케이프 헬퍼 (일반 텍스트 안건의 특수문자 안전 처리)
+const escapeHtml = (str = '') => String(str)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+// 상세 내용 HTML 정제 헬퍼 (위험 태그/속성 제거 및 이미지 URL 검증)
+const sanitizeAgendaHtml = (html = '') => {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(String(html), 'text/html');
+    const blockedTags = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'form', 'base', 'svg'];
+    blockedTags.forEach(tag => {
+      doc.querySelectorAll(tag).forEach(el => el.remove());
+    });
+
+    doc.querySelectorAll('*').forEach(el => {
+      Array.from(el.attributes).forEach(attr => {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim().toLowerCase();
+        if (name.startsWith('on')) {
+          el.removeAttribute(attr.name);
+        } else if (el.tagName === 'IMG' && name === 'src') {
+          const isSafeUrl = val.startsWith('https://') || val.startsWith('http://') || val.startsWith('blob:');
+          if (!isSafeUrl) el.remove();
+        } else if (el.tagName === 'A' && name === 'href') {
+          const isSafeHref = val.startsWith('https://') || val.startsWith('http://');
+          if (!isSafeHref) el.removeAttribute('href');
+        }
+      });
+
+      if (el.tagName === 'A' && el.hasAttribute('href')) {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+      if (el.tagName === 'IMG') {
+        el.setAttribute('loading', 'lazy');
+      }
+    });
+
+    return doc.body.innerHTML;
+  } catch (e) {
+    return escapeHtml(html).replace(/\n/g, '<br/>');
+  }
+};
+
+// 기존 일반 텍스트 설명(\n)과 이미지가 포함된 HTML 설명을 모두 일관되게 변환
+const formatDescriptionForHtml = (desc = '') => {
+  if (!desc) return '';
+  const str = String(desc);
+  const hasHtmlTag = /<(img|br|div|p|span|a|b|strong|i|em|u)\b[^>]*>/i.test(str);
+  if (hasHtmlTag) {
+    return sanitizeAgendaHtml(str);
+  }
+  return escapeHtml(str).replace(/\n/g, '<br/>');
+};
+
+// 상세 내용 입력 및 그림파일 붙여넣기/드롭 지원 에디터
+const DescriptionEditor = React.forwardRef(({
+  value = '',
+  onChange,
+  onPasteImages,
+  placeholder = '상세 내용 (선택)',
+  minHeightClass = 'min-h-[90px] sm:min-h-[110px]',
+  compact = false
+}, ref) => {
+  const editorRef = React.useRef(null);
+  const internalHtmlRef = React.useRef(null);
+  const savedRangeRef = React.useRef(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  // 외부에서 value가 초기화되거나 수정 대상이 바뀔 때만 DOM 동기화 (타이핑 중 커서 튐 방지)
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    if (internalHtmlRef.current === value) return;
+    el.innerHTML = formatDescriptionForHtml(value);
+    internalHtmlRef.current = value || '';
+  }, [value]);
+
+  const captureSelection = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    const selection = window.getSelection();
+    if (selection && selection.rangeCount > 0) {
+      const range = selection.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        savedRangeRef.current = range.cloneRange();
+      }
+    }
+  };
+
+  const emitChange = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    // 텍스트도 이미지도 없을 때 잔여 <br> 등을 정리해 placeholder가 정상 노출되도록 처리
+    const hasImage = Boolean(el.querySelector('img'));
+    const hasText = (el.textContent || '').trim().length > 0;
+    if (!hasImage && !hasText) {
+      el.innerHTML = '';
+    }
+    const html = el.innerHTML;
+    internalHtmlRef.current = html;
+    if (onChange) onChange(html);
+  };
+
+  const insertPlainText = (text) => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    const ok = document.execCommand && document.execCommand('insertText', false, text);
+    if (!ok) {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      const frag = document.createDocumentFragment();
+      const lines = text.split(/\r?\n/);
+      lines.forEach((line, idx) => {
+        if (idx > 0) frag.appendChild(document.createElement('br'));
+        if (line) frag.appendChild(document.createTextNode(line));
+      });
+      range.insertNode(frag);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  };
+
+  // 클립보드 이미지 파일 추출 및 구분 가능한 파일명 부여
+  const normalizeImageFiles = (files) => files.map((file, idx) => {
+    const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-zA-Z0-9]/g, '');
+    const hasMeaningfulName = file.name && !/^image\.\w+$/i.test(file.name);
+    const finalName = hasMeaningfulName
+      ? file.name
+      : `pasted_image_${Date.now()}_${idx + 1}.${ext || 'png'}`;
+    return new File([file], finalName, { type: file.type || 'image/png' });
+  });
+
+  // 부모 컴포넌트에서 업로드 완료된 이미지 URL을 저장된 커서 위치에 삽입
+  React.useImperativeHandle(ref, () => ({
+    captureSelection,
+    insertImages: (images) => {
+      const el = editorRef.current;
+      if (!el || !images || images.length === 0) return;
+      el.focus();
+      const selection = window.getSelection();
+      let range = null;
+
+      if (savedRangeRef.current && el.contains(savedRangeRef.current.commonAncestorContainer)) {
+        range = savedRangeRef.current.cloneRange();
+      } else if (selection && selection.rangeCount > 0 && el.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+        range = selection.getRangeAt(0).cloneRange();
+      } else {
+        range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+      }
+
+      range.deleteContents();
+      const frag = document.createDocumentFragment();
+      images.forEach((imgInfo) => {
+        const img = document.createElement('img');
+        img.src = imgInfo.url;
+        img.alt = imgInfo.name || '붙여넣은 이미지';
+        img.loading = 'lazy';
+        frag.appendChild(img);
+        frag.appendChild(document.createElement('br'));
+      });
+
+      const lastNode = frag.lastChild;
+      range.insertNode(frag);
+
+      if (lastNode && selection) {
+        const nextRange = document.createRange();
+        nextRange.setStartAfter(lastNode);
+        nextRange.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(nextRange);
+        savedRangeRef.current = nextRange.cloneRange();
+      }
+      emitChange();
+    }
+  }));
+
+  const handlePaste = (e) => {
+    const clipboard = e.clipboardData || window.clipboardData;
+    if (!clipboard) return;
+
+    const imageFiles = [];
+    if (clipboard.items && clipboard.items.length > 0) {
+      for (let i = 0; i < clipboard.items.length; i++) {
+        const item = clipboard.items[i];
+        if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+    }
+    if (imageFiles.length === 0 && clipboard.files && clipboard.files.length > 0) {
+      for (let i = 0; i < clipboard.files.length; i++) {
+        const file = clipboard.files[i];
+        if (file.type && file.type.startsWith('image/')) {
+          imageFiles.push(file);
+        }
+      }
+    }
+
+    // 이미지가 포함된 경우 브라우저 기본 base64 붙여넣기를 막고 업로드 흐름으로 연결
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      captureSelection();
+      if (onPasteImages) onPasteImages(normalizeImageFiles(imageFiles));
+      return;
+    }
+
+    // 일반 텍스트만 붙여넣을 때는 외부 서식/숨은 base64 유입 방지를 위해 순수 텍스트로 삽입
+    const text = clipboard.getData('text/plain');
+    if (text !== undefined && text !== '') {
+      e.preventDefault();
+      insertPlainText(text);
+      emitChange();
+    }
+  };
+
+  const handleDragOver = (e) => {
+    const dt = e.dataTransfer;
+    if (dt && Array.from(dt.types || []).includes('Files')) {
+      e.preventDefault();
+      setIsDragOver(true);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e) => {
+    const dt = e.dataTransfer;
+    setIsDragOver(false);
+    if (!dt || !dt.files || dt.files.length === 0) return;
+    const imageFiles = Array.from(dt.files).filter(f => f.type && f.type.startsWith('image/'));
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      if (document.caretRangeFromPoint) {
+        const dropRange = document.caretRangeFromPoint(e.clientX, e.clientY);
+        if (dropRange && editorRef.current?.contains(dropRange.commonAncestorContainer)) {
+          savedRangeRef.current = dropRange;
+        }
+      } else {
+        captureSelection();
+      }
+      if (onPasteImages) onPasteImages(normalizeImageFiles(imageFiles));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        ref={editorRef}
+        contentEditable
+        role="textbox"
+        aria-multiline="true"
+        placeholder={placeholder}
+        onInput={emitChange}
+        onBlur={() => { captureSelection(); emitChange(); }}
+        onKeyUp={captureSelection}
+        onMouseUp={captureSelection}
+        onPaste={handlePaste}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`desc-editor w-full ${minHeightClass} ${
+          compact
+            ? 'px-2 py-1.5 text-xs sm:text-sm border-indigo-200 focus:ring-1 focus:ring-indigo-500 bg-white'
+            : 'px-3 py-2 sm:py-2.5 text-sm sm:text-base border-slate-200 focus:ring-2 focus:ring-indigo-500 bg-white'
+        } ${
+          isDragOver ? 'border-indigo-500 border-dashed bg-indigo-50/40 ring-2 ring-indigo-300' : ''
+        } rounded-md border focus:outline-none overflow-y-auto max-h-[320px] leading-relaxed break-words transition-colors`}
+      />
+      <p className={`flex items-center gap-1 text-slate-400 ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+        <Image className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+        <span>캡처·복사한 그림파일을 본문 원하는 위치에 바로 붙여넣기(Ctrl+V / 길게 눌러 붙여넣기)하거나 끌어다 놓을 수 있습니다.</span>
+      </p>
+    </div>
+  );
+});
+
 function App() {
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(!auth);
@@ -388,6 +719,11 @@ function App() {
 
   const [showAgendaFilePicker, setShowAgendaFilePicker] = useState(false);
   const [agendaFilePickerNoteId, setAgendaFilePickerNoteId] = useState(null);
+
+  // 본문 그림 확대 보기 모달 및 상세 내용 에디터 ref
+  const [previewImageUrl, setPreviewImageUrl] = useState(null);
+  const newDescEditorRef = React.useRef(null);
+  const editDescEditorRef = React.useRef(null);
 
   const [schedule, setSchedule] = useState(defaultSchedule);
   const [isEditingSchedule, setIsEditingSchedule] = useState(false);
@@ -497,7 +833,7 @@ function App() {
   const handleOpenPastNotes = () => {
     const formState = pastNotes.map(n => {
       if (n.title !== undefined) return { ...n };
-      const lines = n.content.trim().split('\n');
+      const lines = (n.content || '').trim().split('\n');
       return {
         id: n.id,
         title: lines[0] || '',
@@ -521,11 +857,11 @@ function App() {
       ? `${dateObj.getFullYear().toString().slice(2)}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${String(dateObj.getDate()).padStart(2, '0')}`
       : '';
 
-    let draftTitle = `${schedule.title} 결과 공유 (${dateStr})`;
+    let draftTitle = `${schedule.title || '다모임'} 결과 공유 (${dateStr})`;
     let draftContent = `<span style="color: #3b82f6;"><strong>[논의 안건]</strong></span><br/><br/>`;
     agendas.forEach((a, i) => {
-      draftContent += `<strong>${i + 1}. [${a.type || '토론'}] ${a.title}</strong> (제안: ${a.author})<br/>`;
-      if (a.description) draftContent += `<span style="color: #64748b;">  - 제안 내용: ${a.description}</span><br/>`;
+      draftContent += `<strong>${i + 1}. [${escapeHtml(a.type || '토론')}] ${escapeHtml(a.title)}</strong> (제안: ${escapeHtml(a.author)})<br/>`;
+      if (a.description) draftContent += `<div style="color: #64748b; padding-left: 8px;">- 제안 내용: ${formatDescriptionForHtml(a.description)}</div>`;
       if (a.survey && a.survey.questions && a.survey.questions.length > 0) {
         const { participantCount, questionStats, isAnonymous } = getSurveyStats(a.survey);
         draftContent += `<span style="color: #4f46e5;">  - ${isAnonymous ? '익명' : '실명'} 설문 결과 (총 ${participantCount}명 참여):</span><br/>`;
@@ -533,10 +869,10 @@ function App() {
           const optSummary = qs.options.map(opt => {
             const cnt = qs.counts[opt.id] || 0;
             const pct = participantCount > 0 ? Math.round((cnt / participantCount) * 100) : 0;
-            const voterList = !isAnonymous && qs.voters[opt.id]?.length > 0 ? ` - ${qs.voters[opt.id].join(', ')}` : '';
-            return `${opt.text}(${cnt}명/${pct}%${voterList})`;
+            const voterList = !isAnonymous && qs.voters[opt.id]?.length > 0 ? ` - ${qs.voters[opt.id].map(escapeHtml).join(', ')}` : '';
+            return `${escapeHtml(opt.text)}(${cnt}명/${pct}%${voterList})`;
           }).join(', ');
-          draftContent += `<span style="color: #475569;">    · Q${qIdx + 1}. ${qs.question}: ${optSummary}</span><br/>`;
+          draftContent += `<span style="color: #475569;">    · Q${qIdx + 1}. ${escapeHtml(qs.question)}: ${optSummary}</span><br/>`;
         });
       }
       draftContent += `  - <strong>논의 결과:</strong> <br/><br/>`;
@@ -612,6 +948,29 @@ function App() {
     e.target.value = '';
   };
 
+  // 상세 내용에 붙여넣기/드롭된 그림파일을 검증하고 개인정보 확인 모달을 엽니다.
+  const handleDescriptionPasteFiles = (files, target) => {
+    if (isUploading) {
+      showToast('현재 파일 업로드 중입니다. 잠시 후 다시 시도해주세요.');
+      return;
+    }
+    const validFiles = Array.from(files).filter(f => {
+      if (!f.type || !f.type.startsWith('image/')) {
+        showToast('상세 내용에는 그림파일만 붙여넣을 수 있습니다.');
+        return false;
+      }
+      if (f.size > 10 * 1024 * 1024) {
+        showToast(`"${f.name}" 그림파일은 10MB를 초과할 수 없습니다.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) return;
+    setPendingFiles(validFiles);
+    setPendingTarget(target);
+    setShowPrivacyWarning(true);
+  };
+
   const handlePrivacyConfirmSafe = async () => {
     if (pendingTarget === 'new') {
       setSelectedFiles(prev => [...prev, ...pendingFiles]);
@@ -657,6 +1016,48 @@ function App() {
         ));
       } catch (err) {
         showToast('파일 업로드 오류: ' + err.message);
+      } finally {
+        setIsUploading(false);
+        setUploadProgress(0);
+      }
+    } else if (pendingTarget === 'new-paste' || pendingTarget === 'edit-paste') {
+      const targetRef = pendingTarget === 'new-paste' ? newDescEditorRef : editDescEditorRef;
+      const filesToUpload = [...pendingFiles];
+      setPendingFiles([]);
+      setShowPrivacyWarning(false);
+      setIsUploading(true);
+      setUploadProgress(0);
+      const uploadedImages = [];
+      let failedCount = 0;
+      let lastErrorMsg = '';
+      try {
+        for (let i = 0; i < filesToUpload.length; i++) {
+          const file = filesToUpload[i];
+          try {
+            const result = await uploadFileToCloudinary(file);
+            uploadedImages.push({ url: result.url, name: result.name });
+          } catch (uploadErr) {
+            // 미리보기(로컬) 모드에서 네트워크가 차단된 경우에만 임시 미리보기 URL 사용
+            if (!canUseDb) {
+              uploadedImages.push({ url: URL.createObjectURL(file), name: file.name });
+              showToast('로컬 미리보기 모드: 그림이 임시 URL로 표시됩니다.');
+            } else {
+              failedCount += 1;
+              lastErrorMsg = uploadErr.message;
+            }
+          }
+          setUploadProgress(Math.round(((i + 1) / filesToUpload.length) * 100));
+        }
+        if (uploadedImages.length > 0 && targetRef.current) {
+          targetRef.current.insertImages(uploadedImages);
+          if (failedCount === 0) {
+            showToast(`그림파일 ${uploadedImages.length}개가 본문에 삽입되었습니다.`);
+          } else {
+            showToast(`${uploadedImages.length}개 삽입 완료, ${failedCount}개 실패 (${lastErrorMsg})`);
+          }
+        } else if (failedCount > 0) {
+          showToast('그림 업로드 오류: ' + lastErrorMsg);
+        }
       } finally {
         setIsUploading(false);
         setUploadProgress(0);
@@ -846,7 +1247,7 @@ function App() {
         id: newId,
         type: newAgenda.type,
         title: newAgenda.title.trim(),
-        description: newAgenda.description,
+        description: sanitizeAgendaHtml(newAgenda.description || ''),
         author: newAgenda.author.trim(),
         date: new Date().toLocaleDateString('ko-KR'),
         createdAt: Date.now(),
@@ -937,10 +1338,12 @@ function App() {
       try { localStorage.setItem('gy_survey_voter_name', trimmedVoterName); } catch (e) {}
     }
 
-    // 모든 문항 응답 여부 및 최소 선택 개수(n개 이상) 확인
+    // 모든 문항 응답 여부 및 최소 선택 개수(n개 이상) 확인 (삭제된 선택지 ID는 자동 제외)
+    const cleanedAnswers = {};
     for (let i = 0; i < agenda.survey.questions.length; i++) {
       const q = agenda.survey.questions[i];
-      const chosen = finalAnswers[q.id] || [];
+      const validOptIds = new Set((q.options || []).map(o => o.id));
+      const chosen = (finalAnswers[q.id] || []).filter(id => validOptIds.has(id));
       const requiredMin = q.allowMultiple ? (Number(q.minSelections) || 1) : 1;
 
       if (chosen.length < requiredMin) {
@@ -951,10 +1354,11 @@ function App() {
         }
         return;
       }
+      cleanedAnswers[q.id] = chosen;
     }
 
     const responseRecord = {
-      answers: finalAnswers,
+      answers: cleanedAnswers,
       updatedAt: Date.now(),
       ...(isAnon ? {} : { voterName: trimmedVoterName })
     };
@@ -980,6 +1384,7 @@ function App() {
         }));
       }
 
+      setSurveyDraftAnswers(prev => ({ ...prev, [agenda.id]: cleanedAnswers }));
       setSurveyViewModes(prev => ({ ...prev, [agenda.id]: 'result' }));
       showToast(isAnon ? '익명 설문 응답이 제출되었습니다.' : `${trimmedVoterName}님의 설문 응답이 제출되었습니다.`);
     } catch (err) {
@@ -1080,17 +1485,44 @@ function App() {
     const updatePayload = {
       type: editAgendaForm.type || '토론',
       title: editAgendaForm.title.trim(),
-      description: editAgendaForm.description || '',
+      description: sanitizeAgendaHtml(editAgendaForm.description || ''),
       author: editAgendaForm.author.trim(),
-      attachments: editAgendaForm.attachments || [],
-      survey: cleanedSurvey
+      attachments: editAgendaForm.attachments || []
     };
 
     try {
       if (canUseDb) {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'agendas', editingAgendaId.toString()), updatePayload);
+        const agendaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'agendas', editingAgendaId.toString());
+        if (cleanedSurvey) {
+          // survey.responses는 덮어쓰지 않아 수정 도중 참여한 교직원의 응답 유실을 방지합니다.
+          const originalSurvey = agendas.find(a => a.id === editingAgendaId)?.survey;
+          updatePayload['survey.subtitle'] = cleanedSurvey.subtitle || '';
+          updatePayload['survey.isAnonymous'] = cleanedSurvey.isAnonymous !== false;
+          updatePayload['survey.closeMode'] = cleanedSurvey.closeMode || 'none';
+          updatePayload['survey.closeAt'] = cleanedSurvey.closeAt || '';
+          updatePayload['survey.questions'] = cleanedSurvey.questions;
+          const closePolicyChanged =
+            cleanedSurvey.closeMode !== (originalSurvey?.closeMode || 'none') ||
+            cleanedSurvey.closeAt !== (originalSurvey?.closeAt || '') ||
+            Boolean(cleanedSurvey.isClosed) !== Boolean(originalSurvey?.isClosed);
+          if (closePolicyChanged) {
+            updatePayload['survey.isClosed'] = Boolean(cleanedSurvey.isClosed);
+          }
+        } else {
+          updatePayload.survey = null;
+        }
+        await updateDoc(agendaDocRef, updatePayload);
       } else {
-        setAgendas(prev => prev.map(a => a.id === editingAgendaId ? { ...a, ...updatePayload } : a));
+        setAgendas(prev => prev.map(a => {
+          if (a.id !== editingAgendaId) return a;
+          return {
+            ...a,
+            ...updatePayload,
+            survey: cleanedSurvey
+              ? { ...cleanedSurvey, responses: a.survey?.responses || {} }
+              : null
+          };
+        }));
       }
       setEditingAgendaId(null);
       showToast('안건 수정이 완료되었습니다.');
@@ -1199,137 +1631,49 @@ function App() {
         </div>
       )}
 
-      {/* 설문 결과 한눈에 보기 대시보드 모달 */}
-      {expandedSurveyAgenda && (() => {
-        const { participantCount, questionStats, isAnonymous } = getSurveyStats(expandedSurveyAgenda.survey);
-        const { isClosed: isExpandedClosed, badgeText: expandedCloseBadge } = getSurveyCloseStatus(expandedSurveyAgenda.survey, schedule.date, currentTime);
-        return (
-          <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm flex justify-center items-center z-[75] p-3 sm:p-6">
-            <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-              <div className="px-5 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex justify-between items-start gap-3 flex-shrink-0">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] sm:text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full">
-                      {isAnonymous ? '익명 설문 결과 한눈에 보기' : '실명 설문 결과 한눈에 보기'}
-                    </span>
-                    <span className="text-[10px] sm:text-xs font-bold bg-emerald-400/25 text-emerald-100 px-2 py-0.5 rounded-full">
-                      총 {participantCount}명 참여 · {questionStats.length}개 문항
-                    </span>
-                    {isExpandedClosed ? (
-                      <span className="text-[10px] sm:text-xs font-bold bg-red-500/80 px-2 py-0.5 rounded-full">마감됨</span>
-                    ) : expandedCloseBadge ? (
-                      <span className="text-[10px] sm:text-xs font-bold bg-amber-400/25 text-amber-100 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {expandedCloseBadge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="text-base sm:text-lg font-bold mt-1.5 leading-snug">{expandedSurveyAgenda.title}</h3>
-                  {expandedSurveyAgenda.survey.subtitle && (
-                    <p className="text-xs text-indigo-100 mt-0.5">{expandedSurveyAgenda.survey.subtitle}</p>
-                  )}
-                </div>
+      {/* 본문 그림파일 확대 보기 모달 */}
+      {previewImageUrl && (
+        <div
+          className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center z-[90] p-4"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl p-2 sm:p-3 shadow-2xl flex flex-col gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center px-1 gap-3">
+              <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                <Image className="w-4 h-4 text-indigo-500" /> 이미지 확대 보기
+              </span>
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={previewImageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] sm:text-xs font-bold rounded-lg transition-colors flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> 원본 열기
+                </a>
                 <button
-                  onClick={() => setExpandedSurveyAgendaId(null)}
-                  className="p-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-white transition-colors flex-shrink-0"
+                  type="button"
+                  onClick={() => setPreviewImageUrl(null)}
+                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
                   title="닫기"
                 >
                   <XIcon className="w-5 h-5" />
                 </button>
               </div>
-
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-50 grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {questionStats.map((qs, qIdx) => (
-                  <div key={qs.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                        <span className="text-indigo-600 mr-1">Q{qIdx + 1}.</span>
-                        {qs.question}
-                      </h4>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium flex-shrink-0">
-                        {qs.allowMultiple
-                          ? (qs.minSelections > 1 ? `복수(${qs.minSelections}개 이상)` : '복수선택')
-                          : '단일선택'}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      {qs.options.map((opt, oIdx) => {
-                        const count = qs.counts[opt.id] || 0;
-                        const percent = participantCount > 0 ? Math.round((count / participantCount) * 100) : 0;
-                        const isTop = qs.maxCount > 0 && count === qs.maxCount;
-                        const optVoters = qs.voters[opt.id] || [];
-
-                        return (
-                          <div
-                            key={opt.id}
-                            className={`relative overflow-hidden rounded-lg border px-2.5 py-2 ${
-                              isTop ? 'border-indigo-300 bg-indigo-50/30' : 'border-slate-100 bg-slate-50/60'
-                            }`}
-                          >
-                            <div
-                              className={`absolute inset-y-0 left-0 transition-all duration-300 ${
-                                isTop ? 'bg-indigo-100/90' : 'bg-slate-200/60'
-                              }`}
-                              style={{ width: `${percent}%` }}
-                            />
-                            <div className="relative z-10 flex items-center justify-between gap-2">
-                              <span className={`text-[11px] sm:text-xs truncate ${isTop ? 'font-bold text-indigo-900' : 'text-slate-700'}`}>
-                                {oIdx + 1}. {opt.text}
-                              </span>
-                              <div className="flex items-center gap-1.5 flex-shrink-0">
-                                {isTop && (
-                                  <span className="text-[9px] font-extrabold px-1.5 py-0.2 bg-indigo-600 text-white rounded">
-                                    최다
-                                  </span>
-                                )}
-                                <span className={`text-[11px] font-bold ${isTop ? 'text-indigo-700' : 'text-slate-600'}`}>
-                                  {count}명
-                                </span>
-                                <span className="text-[10px] text-slate-400 w-9 text-right">
-                                  ({percent}%)
-                                </span>
-                              </div>
-                            </div>
-                            {!isAnonymous && optVoters.length > 0 && (
-                              <p className="relative z-10 text-[10px] text-slate-600 mt-1 pl-1 break-words leading-snug">
-                                참여자: {optVoters.join(', ')}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="px-5 py-3 bg-white border-t border-slate-200 flex justify-between items-center flex-shrink-0">
-                <span className="text-[10px] sm:text-xs text-slate-400">
-                  {isAnonymous
-                    ? '* 모든 응답은 익명으로 집계됩니다.'
-                    : '* 실명 설문으로 선택지별 참여자 성함이 함께 표시됩니다.'}
-                </span>
-                <div className="flex items-center gap-2">
-                  {isAdmin && (
-                    <button
-                      onClick={() => handleToggleSurveyClosed(expandedSurveyAgenda)}
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors"
-                    >
-                      {isExpandedClosed ? '설문 재개' : '설문 마감'}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setExpandedSurveyAgendaId(null)}
-                    className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors"
-                  >
-                    닫기
-                  </button>
-                </div>
-              </div>
+            </div>
+            <div className="overflow-auto max-h-[78vh] flex items-center justify-center bg-slate-50 rounded-xl p-1">
+              <img
+                src={previewImageUrl}
+                alt="확대 이미지"
+                className="max-w-full max-h-[76vh] h-auto object-contain rounded-lg"
+              />
             </div>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
       {/* 안건 첨부파일 → 회의록 연결 팝업 */}
       {showAgendaFilePicker && (
@@ -1340,14 +1684,13 @@ function App() {
                 <Paperclip className="w-4 h-4 text-indigo-500" />
                 안건 첨부파일 불러오기
               </h3>
-              <button onClick={() => setShowAgendaFilePicker(false)} className="text-slate-400 hover:text-slate-600">
+              <button type="button" onClick={() => setShowAgendaFilePicker(false)} className="text-slate-400 hover:text-slate-600">
                 <XIcon className="w-4 h-4" />
               </button>
             </div>
             <p className="text-[10px] text-slate-400 mb-3 flex-shrink-0 leading-relaxed">
               선택한 파일은 재업로드 없이 URL만 연결됩니다.<br/>Cloudinary 저장 용량이 추가로 소비되지 않습니다.
             </p>
-
             <div className="flex-1 overflow-y-auto flex flex-col gap-2">
               {agendas.filter(a => a.attachments && a.attachments.length > 0).length === 0 ? (
                 <p className="text-center text-slate-400 py-8 text-xs">첨부파일이 있는 안건이 없습니다.</p>
@@ -1363,7 +1706,7 @@ function App() {
                         <div key={idx} className="flex items-center gap-2 px-3 py-2 hover:bg-indigo-50 transition-colors">
                           {file.isImage ? <Image className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" /> : <FileText className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />}
                           <span className="text-[10px] text-slate-700 flex-1 truncate">{file.name}</span>
-                          <button onClick={() => handleLinkAgendaFile(file, agendaFilePickerNoteId)} className="flex-shrink-0 px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold rounded transition-colors">
+                          <button type="button" onClick={() => handleLinkAgendaFile(file, agendaFilePickerNoteId)} className="flex-shrink-0 px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-[10px] font-bold rounded transition-colors">
                             연결
                           </button>
                         </div>
@@ -1373,13 +1716,159 @@ function App() {
                 ))
               )}
             </div>
-
-            <button onClick={() => setShowAgendaFilePicker(false)} className="mt-3 flex-shrink-0 w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-xl transition-colors">
+            <button type="button" onClick={() => setShowAgendaFilePicker(false)} className="mt-3 flex-shrink-0 w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-xl transition-colors">
               닫기
             </button>
           </div>
         </div>
       )}
+
+      {/* 설문조사 결과 한눈에 보기 대시보드 모달 */}
+      {expandedSurveyAgenda && (() => {
+        const { participantCount, questionStats, isAnonymous } = getSurveyStats(expandedSurveyAgenda.survey);
+        const { isClosed: isModalClosed, badgeText: modalCloseBadge } = getSurveyCloseStatus(expandedSurveyAgenda.survey, schedule.date, currentTime);
+        const myAnsMap = expandedSurveyAgenda.survey.responses?.[currentVoterUid]?.answers || {};
+
+        return (
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-center z-[65] p-3 sm:p-6"
+            onClick={() => setExpandedSurveyAgendaId(null)}
+          >
+            <div
+              className="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-4xl shadow-2xl border border-slate-100 flex flex-col max-h-[90vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 flex-shrink-0">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <BarChart2 className="w-5 h-5 text-indigo-600 flex-shrink-0" />
+                    <h3 className="text-base sm:text-lg font-bold text-slate-800 break-words">
+                      {expandedSurveyAgenda.title}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap text-[10px] sm:text-xs">
+                    <span className={`px-2 py-0.5 rounded-full font-bold border ${
+                      isAnonymous
+                        ? 'bg-slate-100 border-slate-200 text-slate-600'
+                        : 'bg-purple-100 border-purple-200 text-purple-700'
+                    }`}>
+                      {isAnonymous ? '익명 설문' : '실명 설문'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 font-bold">
+                      총 {participantCount}명 참여 · {questionStats.length}문항
+                    </span>
+                    {isModalClosed ? (
+                      <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-600 font-bold">
+                        {modalCloseBadge || '마감됨'}
+                      </span>
+                    ) : modalCloseBadge ? (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 font-bold flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> {modalCloseBadge}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSurveyClosed(expandedSurveyAgenda)}
+                      className="px-2.5 py-1.5 text-[10px] sm:text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                    >
+                      {isModalClosed ? '설문 재개' : '설문 마감'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedSurveyAgendaId(null)}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                    title="닫기"
+                  >
+                    <XIcon className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {expandedSurveyAgenda.survey.subtitle && (
+                <p className="mt-3 text-xs sm:text-sm text-slate-600 bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2 flex-shrink-0">
+                  {expandedSurveyAgenda.survey.subtitle}
+                </p>
+              )}
+
+              <div className="flex-1 overflow-y-auto mt-3 pr-1 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 content-start">
+                {questionStats.map((qs, qIdx) => {
+                  const myAnsForQ = myAnsMap[qs.id] || [];
+                  return (
+                    <div key={qs.id} className="bg-slate-50/70 border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                          <span className="text-indigo-600 mr-1">Q{qIdx + 1}.</span>
+                          {qs.question}
+                        </p>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500 flex-shrink-0">
+                          {qs.allowMultiple
+                            ? (qs.minSelections > 1 ? `복수(${qs.minSelections}개+)` : '복수선택')
+                            : '단일선택'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        {qs.options.map((opt) => {
+                          const count = qs.counts[opt.id] || 0;
+                          const percent = participantCount > 0 ? Math.round((count / participantCount) * 100) : 0;
+                          const isTop = qs.maxCount > 0 && count === qs.maxCount;
+                          const isMyChoice = myAnsForQ.includes(opt.id);
+                          const optVoters = qs.voters[opt.id] || [];
+
+                          return (
+                            <div
+                              key={opt.id}
+                              className={`relative overflow-hidden rounded-lg border px-3 py-2 ${
+                                isTop ? 'border-indigo-300 bg-white shadow-sm' : 'border-slate-200/80 bg-white/80'
+                              }`}
+                            >
+                              <div
+                                className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                                  isTop ? 'bg-indigo-100/90' : 'bg-slate-200/60'
+                                }`}
+                                style={{ width: `${percent}%` }}
+                              />
+                              <div className="relative z-10 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className={`text-xs sm:text-sm truncate ${isTop ? 'font-bold text-indigo-900' : 'text-slate-700'}`}>
+                                    {opt.text}
+                                  </span>
+                                  {isMyChoice && (
+                                    <span className="text-[9px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded font-bold flex-shrink-0">
+                                      내 선택
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <span className={`text-xs sm:text-sm font-bold ${isTop ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                    {count}명
+                                  </span>
+                                  <span className="text-[10px] sm:text-xs text-slate-500 w-9 text-right">
+                                    ({percent}%)
+                                  </span>
+                                </div>
+                              </div>
+                              {!isAnonymous && optVoters.length > 0 && (
+                                <p className="relative z-10 text-[10px] text-slate-600 mt-1 break-words leading-snug">
+                                  참여자: {optVoters.join(', ')}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 개인정보 포함 파일 업로드 경고 모달 */}
       {showPrivacyWarning && (
@@ -1391,7 +1880,7 @@ function App() {
               </div>
               <h3 className="text-base font-bold text-slate-800">개인정보 포함 파일 확인</h3>
             </div>
-            <p className="text-sm text-slate-600 mb-3 leading-relaxed">첨부하려는 파일에 아래 항목이 포함되어 있나요?</p>
+            <p className="text-sm text-slate-600 mb-3 leading-relaxed">첨부·붙여넣기 하려는 파일에 아래 항목이 포함되어 있나요?</p>
             <ul className="text-sm text-slate-700 bg-red-50 border border-red-100 rounded-xl p-3.5 mb-5 flex flex-col gap-1.5">
               <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>학생 개인정보가 담긴 문서</li>
               <li className="flex items-start gap-2"><span className="text-red-400 mt-0.5 flex-shrink-0">•</span>교직원 인사 관련 자료</li>
@@ -1505,7 +1994,7 @@ function App() {
                       let displayBody = note.content;
                       let useHtml = note.isHtml;
                       if (displayTitle === undefined) {
-                        const lines = note.content.trim().split('\n');
+                        const lines = (note.content || '').trim().split('\n');
                         displayTitle = lines[0] || '(제목 없음)';
                         displayBody = lines.slice(1).join('\n').trim();
                         useHtml = false;
@@ -1520,7 +2009,19 @@ function App() {
                           </button>
                           {isExpanded && displayBody && (
                             <div className="px-4 py-3.5 border-t border-slate-100 text-sm sm:text-base text-slate-600 bg-slate-50/50">
-                              {useHtml ? <div dangerouslySetInnerHTML={{ __html: displayBody }} className="leading-relaxed" /> : <div className="whitespace-pre-wrap leading-relaxed">{displayBody}</div>}
+                              {useHtml ? (
+                                <div
+                                  className="agenda-desc-content leading-relaxed break-words"
+                                  onClick={(e) => {
+                                    if (e.target && e.target.tagName === 'IMG' && e.target.src) {
+                                      setPreviewImageUrl(e.target.src);
+                                    }
+                                  }}
+                                  dangerouslySetInnerHTML={{ __html: sanitizeAgendaHtml(displayBody) }}
+                                />
+                              ) : (
+                                <div className="whitespace-pre-wrap leading-relaxed">{displayBody}</div>
+                              )}
                             </div>
                           )}
                           {isExpanded && note.attachments && note.attachments.length > 0 && (
@@ -1687,7 +2188,14 @@ function App() {
                     </div>
                     <input type="text" placeholder="안건 제목 *" className="sm:w-3/5 px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={newAgenda.title} onChange={(e) => setNewAgenda({...newAgenda, title: e.target.value})} required />
                   </div>
-                  <textarea placeholder="상세 내용 (선택)" className="w-full min-h-[80px] sm:min-h-[100px] px-3 py-2 sm:py-2.5 text-sm sm:text-base rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" value={newAgenda.description} onChange={(e) => setNewAgenda({...newAgenda, description: e.target.value})}></textarea>
+                  <DescriptionEditor
+                    ref={newDescEditorRef}
+                    value={newAgenda.description}
+                    onChange={(html) => setNewAgenda(prev => ({ ...prev, description: html }))}
+                    onPasteImages={(files) => handleDescriptionPasteFiles(files, 'new-paste')}
+                    placeholder="상세 내용 (선택 · 입력 중 그림파일을 붙여넣을 수 있습니다)"
+                    minHeightClass="min-h-[90px] sm:min-h-[110px]"
+                  />
 
                   {/* 다중 문항 설문조사 빌더 */}
                   <div className="flex flex-col gap-2">
@@ -1801,7 +2309,7 @@ function App() {
 
                           {surveyForm.closeMode === 'meeting' && (
                             <p className="text-[10px] sm:text-xs text-indigo-700 bg-indigo-50/70 px-2.5 py-1.5 rounded-md border border-indigo-100">
-                              다음 다모임 시작 시각(<strong>{formatDateTime(schedule.date)}</strong>)에 자동으로 설문이 마감됩니다.
+                              다음 다모임 시작 시각(<strong>{formatDateTime(schedule.date) || '미정'}</strong>)에 자동으로 설문이 마감됩니다.
                             </p>
                           )}
 
@@ -2023,7 +2531,26 @@ function App() {
                       </div>
                       <input type="text" className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 mb-1" value={editAgendaForm.title} onChange={(e) => setEditAgendaForm({...editAgendaForm, title: e.target.value})} placeholder="안건 제목 *" />
 
-                      <textarea className="w-full px-2 py-1.5 rounded-md border border-indigo-200 text-xs sm:text-sm resize-none min-h-[60px] focus:outline-none focus:ring-1 focus:ring-indigo-500" value={editAgendaForm.description} onChange={(e) => setEditAgendaForm({...editAgendaForm, description: e.target.value})} placeholder="상세 내용"></textarea>
+                      <DescriptionEditor
+                        ref={editDescEditorRef}
+                        value={editAgendaForm.description || ''}
+                        onChange={(html) => setEditAgendaForm(prev => ({ ...prev, description: html }))}
+                        onPasteImages={(files) => handleDescriptionPasteFiles(files, 'edit-paste')}
+                        placeholder="상세 내용 (그림파일 붙여넣기 가능)"
+                        minHeightClass="min-h-[70px]"
+                        compact
+                      />
+                      {isUploading && (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex justify-between items-center">
+                            <span className="text-[10px] text-indigo-600 font-medium">이미지·파일 업로드 중...</span>
+                            <span className="text-[10px] text-indigo-600 font-bold">{uploadProgress}%</span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-1.5">
+                            <div className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }}></div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* 설문조사 수정 폼 */}
                       {editAgendaForm.survey && (
@@ -2318,7 +2845,17 @@ function App() {
                         )}
                       </div>
 
-                      {agenda.description && <p className="text-slate-600 text-[10px] sm:text-xs mt-1.5 mb-2 whitespace-pre-wrap leading-relaxed">{agenda.description}</p>}
+                      {agenda.description && (
+                        <div
+                          className="agenda-desc-content text-slate-600 text-[10px] sm:text-xs mt-1.5 mb-2 leading-relaxed break-words"
+                          onClick={(e) => {
+                            if (e.target && e.target.tagName === 'IMG' && e.target.src) {
+                              setPreviewImageUrl(e.target.src);
+                            }
+                          }}
+                          dangerouslySetInnerHTML={{ __html: formatDescriptionForHtml(agenda.description) }}
+                        />
+                      )}
 
                       {/* 다중 문항 설문조사 카드 */}
                       {agenda.survey && agenda.survey.questions && agenda.survey.questions.length > 0 && (() => {
@@ -2565,7 +3102,7 @@ function App() {
                                                     {opt.text}
                                                   </span>
                                                   {isMyChoice && (
-                                                    <span className="text-[8px] px-1 py-0.2 bg-emerald-100 text-emerald-700 rounded font-bold flex-shrink-0">
+                                                    <span className="text-[8px] px-1 py-0.5 bg-emerald-100 text-emerald-700 rounded font-bold flex-shrink-0">
                                                       내 선택
                                                     </span>
                                                   )}
@@ -2653,7 +3190,20 @@ function App() {
 
                         <div className="flex items-center gap-1.5">
                           <input type="text" placeholder="작성자" className="w-16 sm:w-20 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.author || ''} onChange={(e) => handleCommentChange(agenda.id, 'author', e.target.value)} />
-                          <input type="text" placeholder="댓글을 남겨주세요..." className="flex-1 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white" value={newComments[agenda.id]?.text || ''} onChange={(e) => handleCommentChange(agenda.id, 'text', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddComment(agenda.id)} />
+                          <input
+                            type="text"
+                            placeholder="댓글을 남겨주세요..."
+                            className="flex-1 px-2 py-1.5 text-[10px] sm:text-xs border border-slate-200 rounded-md focus:outline-none focus:border-indigo-400 bg-white"
+                            value={newComments[agenda.id]?.text || ''}
+                            onChange={(e) => handleCommentChange(agenda.id, 'text', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing) return;
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddComment(agenda.id);
+                              }
+                            }}
+                          />
                           <button
                             disabled={!!submittingComments[agenda.id]}
                             onClick={() => handleAddComment(agenda.id)}
